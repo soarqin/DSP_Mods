@@ -170,17 +170,21 @@ internal class ImmediateBuild : PatchImpl<ImmediateBuild>
         return matcher.InstructionEnumeration();
     }
 
+    // Hook the local planet's construction tick rather than GameLogic.FactoryConstructionSystemGameTick:
+    // factory-simulation mods such as Weaver skip that GameLogic method and call ConstructionSystem.GameTick
+    // directly. Both the game and Weaver tick the local planet's construction on the main thread with
+    // isActive = true; other planets (possibly on worker threads) are filtered out below.
     [HarmonyPrefix]
-    [HarmonyPatch(typeof(GameLogic), nameof(GameLogic.FactoryConstructionSystemGameTick))]
-    private static void GameLogic_FactoryConstructionSystemGameTick_Prefix(GameLogic __instance)
+    [HarmonyPatch(typeof(ConstructionSystem), nameof(ConstructionSystem.GameTick))]
+    private static void ConstructionSystem_GameTick_Prefix(ConstructionSystem __instance, long time, bool isActive)
     {
+        if (!isActive) return;
         if (GameMain.data?.guideComplete != true || GameMain.gameScenario == null) return;
-        var time = __instance.timei;
         if (time % 6 != 0) return;
         var planet = GameMain.localPlanet;
         if (planet == null || !planet.factoryLoaded) return;
         var factory = planet.factory;
-        if (factory == null || factory.prebuildCount <= 0) return;
+        if (factory == null || factory != __instance.factory || factory.prebuildCount <= 0) return;
         var player = GameMain.mainPlayer;
         if (player == null) return;
         var total = factory.prebuildCursor - 1;
