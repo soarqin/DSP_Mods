@@ -270,40 +270,23 @@ public class DysonSpherePatch : PatchImpl<DysonSpherePatch>
         private static HashSet<int>[] _nodeForAbsorb;
         private static bool _initialized;
 
-        // Weaver updates ejectors on non-local planets with its own copy of EjectorComponent.InternalUpdate.
-        private const string WeaverGuid = "Weaver";
-        private const string WeaverOptimizedEjectorTypeName = "Weaver.Optimizations.Ejectors.OptimizedEjector";
-
         protected override void OnEnable()
         {
             InitNodeForAbsorb();
             GameLogicProc.OnGameBegin += OnGameBegin;
             GameLogicProc.OnGameEnd += OnGameEnd;
-            PatchWeaverOptimizedEjector();
-        }
-
-        private void PatchWeaverOptimizedEjector()
-        {
-            if (!ModCompatHelper.TryGetPluginType(WeaverGuid, WeaverOptimizedEjectorTypeName, out var type)) return;
-            if (!ModCompatHelper.TryGetMethod(type, "InternalUpdate", out var method))
+            // Weaver updates ejectors on non-local planets with its own copy of EjectorComponent.InternalUpdate
+            if (ModCompatHelper.TryGetPluginType("Weaver", "Weaver.Optimizations.Ejectors.OptimizedEjector", out var type) &&
+                ModCompatHelper.TryGetMethod(type, nameof(EjectorComponent.InternalUpdate), out var method))
             {
-                UXAssist.Logger.LogWarning("Weaver compatibility: OptimizedEjector.InternalUpdate not found; ejectors on remote planets will not stop.");
-                return;
-            }
-            // The transpiler loads the DysonSwarm from argument 3, as in EjectorComponent.InternalUpdate.
-            var parameters = method.GetParameters();
-            if (method.IsStatic || parameters.Length < 3 || parameters[2].ParameterType != typeof(DysonSwarm))
-            {
-                UXAssist.Logger.LogWarning("Weaver compatibility: unexpected OptimizedEjector.InternalUpdate signature; ejectors on remote planets will not stop.");
-                return;
-            }
-            try
-            {
-                _patch.Patch(method, transpiler: new HarmonyMethod(AccessTools.Method(typeof(StopEjectOnNodeComplete), nameof(WeaverOptimizedEjector_InternalUpdate_Transpiler))));
-            }
-            catch (System.Exception e)
-            {
-                UXAssist.Logger.LogWarning($"Weaver compatibility: failed to patch OptimizedEjector.InternalUpdate: {e}");
+                try
+                {
+                    _patch.Patch(method, transpiler: new HarmonyMethod(typeof(StopEjectOnNodeComplete), nameof(EjectorComponent_InternalUpdate_Transpiler)));
+                }
+                catch (System.Exception e)
+                {
+                    UXAssist.Logger.LogWarning($"Failed to patch Weaver ejectors: {e}");
+                }
             }
         }
 
@@ -428,43 +411,15 @@ public class DysonSpherePatch : PatchImpl<DysonSpherePatch>
         // Fallback: None — patch will fail loudly if the target method body changes.
         [HarmonyTranspiler]
         [HarmonyPatch(typeof(EjectorComponent), nameof(EjectorComponent.InternalUpdate))]
-        private static IEnumerable<CodeInstruction> EjectorComponent_InternalUpdate_Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
-        {
-            return PatchEjectorInternalUpdate(instructions, generator,
-                AccessTools.Field(typeof(EjectorComponent), nameof(EjectorComponent.runtimeOrbitId)),
-                AccessTools.Field(typeof(EjectorComponent), nameof(EjectorComponent.autoOrbit)));
-        }
-
-        // Harmony transpiler: WeaverOptimizedEjector_InternalUpdate_Transpiler
-        // Target: Weaver.Optimizations.Ejectors.OptimizedEjector.InternalUpdate (applied manually when Weaver is loaded)
-        // Fallback: returns the original instructions if the pattern is not found.
-        private static IEnumerable<CodeInstruction> WeaverOptimizedEjector_InternalUpdate_Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator, MethodBase original)
-        {
-            var type = original.DeclaringType;
-            if (!ModCompatHelper.TryGetField(type, "runtimeOrbitId", out var runtimeOrbitIdField) ||
-                !ModCompatHelper.TryGetField(type, "autoOrbit", out var autoOrbitField))
-            {
-                UXAssist.Logger.LogWarning("Weaver compatibility: OptimizedEjector fields not found; ejectors on remote planets will not stop.");
-                return instructions;
-            }
-            return PatchEjectorInternalUpdate(instructions, generator, runtimeOrbitIdField, autoOrbitField);
-        }
-
-        private static IEnumerable<CodeInstruction> PatchEjectorInternalUpdate(IEnumerable<CodeInstruction> instructions, ILGenerator generator, FieldInfo runtimeOrbitIdField, FieldInfo autoOrbitField)
+        private static IEnumerable<CodeInstruction> EjectorComponent_InternalUpdate_Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator, MethodBase original)
         {
             var matcher = new CodeMatcher(instructions, generator);
             matcher.MatchForward(false,
                 // if (this.runtimeOrbitId == 0
                 new CodeMatch(OpCodes.Ldarg_0),
-                new CodeMatch(OpCodes.Ldfld, runtimeOrbitIdField),
+                new CodeMatch(OpCodes.Ldfld, AccessTools.Field(original.DeclaringType, nameof(EjectorComponent.runtimeOrbitId))),
                 new CodeMatch(OpCodes.Brtrue)
-            );
-            if (matcher.IsInvalid)
-            {
-                UXAssist.Logger.LogWarning($"Failed to patch {runtimeOrbitIdField.DeclaringType?.FullName}.InternalUpdate: runtimeOrbitId check not found");
-                return instructions;
-            }
-            matcher.Advance(2).InsertAndAdvance(
+            ).Advance(2).InsertAndAdvance(
                 // || !StopEjectOnNodeComplete.AnyNodeForAbsorb(this.starData.index))
                 new CodeInstruction(OpCodes.Ldc_I4_0),
                 new CodeInstruction(OpCodes.Cgt),
@@ -479,7 +434,7 @@ public class DysonSpherePatch : PatchImpl<DysonSpherePatch>
             Label? jmpTarget = null;
             matcher.MatchForward(false,
                 new CodeMatch(OpCodes.Ldarg_0),
-                new CodeMatch(OpCodes.Ldfld, autoOrbitField),
+                new CodeMatch(OpCodes.Ldfld, AccessTools.Field(original.DeclaringType, nameof(EjectorComponent.autoOrbit))),
                 new CodeMatch(ci => ci.Branches(out jmpTarget))
             );
             if (jmpTarget == null) return matcher.InstructionEnumeration();
@@ -487,7 +442,7 @@ public class DysonSpherePatch : PatchImpl<DysonSpherePatch>
             matcher.Labels = [];
             matcher.Insert(
                 new CodeInstruction(OpCodes.Ldarg_0).WithLabels(labels),
-                new CodeInstruction(OpCodes.Ldfld, runtimeOrbitIdField),
+                new CodeInstruction(OpCodes.Ldfld, AccessTools.Field(original.DeclaringType, nameof(EjectorComponent.runtimeOrbitId))),
                 new CodeInstruction(OpCodes.Brtrue, jmpTarget.Value)
             );
             return matcher.InstructionEnumeration();
