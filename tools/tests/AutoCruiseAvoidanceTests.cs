@@ -59,6 +59,34 @@ internal static class AutoCruiseAvoidanceTests
         return (VectorLF3)((MethodInfo)Member("ComputeDirection")).Invoke(null, [Mecha, heading, list]);
     }
 
+    private static double Call(string name, params object[] arguments) =>
+        (double)((MethodInfo)Member(name)).Invoke(null, arguments);
+
+    // Flies a straight warp at a fixed target with the tick order of the game: PlayerController.UpdateEnvironment
+    // moves warpState, PlayerMove_Sail.GameTick moves the mecha at the warp speed, and the auto-cruise postfix
+    // then decides on the warp exit and the warp speed control. Returns the distance left when the warp ends.
+    private static double SimulateWarpArrival(double startDistance, double maxWarpSpeed, double targetAtten, double stopDistance)
+    {
+        double distance = startDistance;
+        double warpState = 0.0;
+        double control = 1.0;
+        bool warpCommand = true;
+        for (int tick = 0; tick < 60 * 3600; tick++)
+        {
+            warpState = warpCommand ? Math.Min(1.0, warpState + 0.0055655558f) : warpState - 0.06667667f;
+            if (warpState <= 0.0)
+                return distance;
+            distance -= Call("GetWarpSpeed", maxWarpSpeed, warpState, targetAtten * control) / 60.0;
+            if (warpCommand && distance <= Call("GetWarpExitDistance", maxWarpSpeed, warpState, targetAtten * control, stopDistance))
+                warpCommand = false;
+            double limit = warpCommand
+                ? Call("GetApproachWarpSpeedControl", maxWarpSpeed, warpState, targetAtten, distance - stopDistance)
+                : control;
+            control = Call("StepWarpSpeedControl", control, Math.Min(1.0, limit));
+        }
+        return double.NaN;
+    }
+
     private static int Main(string[] args)
     {
         if (args.Length != 1) throw new ArgumentException("Usage: AutoCruiseAvoidanceTests <UXAssist.dll>");
@@ -101,6 +129,20 @@ internal static class AutoCruiseAvoidanceTests
         VectorLF3 fromHive = Direction(North, nearbyHive);
         Check(VectorLF3.Dot(fromHive, -East) > 0.85,
             $"Inside a hive's range alone the mecha must fly away from the hive (heading vs. away {VectorLF3.Dot(fromHive, -East):0.000}).");
+
+        // A warp toward a fixed target must end between the sail-brake point and the default 2 AU warp
+        // distance, or auto-cruise stops short and spends another warper on a second warp.
+        const double planetArrival = 6000.0 + 100.0;
+        const double maxSailSpeed = 2000.0;
+        double stopDistance = planetArrival + maxSailSpeed * Constant("SailBrakeSecondsPerSpeed");
+        foreach (double maxWarpSpeed in new[] { 240000.0, 1000000.0, 3960000.0, 24000000.0 })
+        foreach (double targetAtten in new[] { 1.0, 0.64 })
+        foreach (double startAU in new[] { 2.5, 10.0, 80.0, 600.0 })
+        {
+            double stop = SimulateWarpArrival(startAU * GalaxyData.AU, maxWarpSpeed, targetAtten, stopDistance);
+            Check(stop >= stopDistance && stop < stopDistance + 0.5 * GalaxyData.AU,
+                $"A warp from {startAU} AU at {maxWarpSpeed / 2400000.0:0.###} ly/s (attenuation {targetAtten}) must end just outside the sail-brake point ({(stop - stopDistance) / GalaxyData.AU:0.###} AU past it).");
+        }
 
         Console.WriteLine(_failures == 0
             ? $"Auto-cruise avoidance checks passed ({_checks} checks)."

@@ -7,6 +7,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `Auto-cruise`: Fix warping toward a planet or star stopping several AU short of it at high warp speeds, then starting a second warp and spending another Space Warper. Warp now eases off on approach and ends close to the target.
+
 ## [1.6.4] - 2026-11-27
 
 ### Added
@@ -976,6 +980,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 本更新日志采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
 ## [Unreleased]
+
+### 修复
+
+- `自动巡航`：修复翘曲速度较高时，翘曲飞向行星或恒星会在离目标几个 AU 处提前停下，然后再次翘曲、多耗一个空间翘曲器的问题。现在接近目标时会逐渐降低翘曲速度，在目标附近结束翘曲。
 
 ## [1.6.4] - 2026-11-27
 
