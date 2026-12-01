@@ -7,6 +7,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- `Auto-cruise`: When cruising into a star system, the target planet is now loaded first and the planets of the system load several times faster, so the target planet no longer stays invisible after the mecha reaches it and landing is possible sooner. This matters most at low frame rates. While planets load, this takes up to 8 ms more per frame.
+
 ## [1.6.4] - 2026-11-27
 
 ### Added
@@ -976,6 +980,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 本更新日志采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
 ## [Unreleased]
+
+### 变更
+
+- `自动巡航`：巡航进入星系时，先加载目标行星，并把该星系行星的加载速度提高数倍。机甲到达后，目标行星不会再长时间看不见，也能更早降落。帧率越低，效果越明显。加载行星期间，每帧最多多用 8 毫秒。
 
 ## [1.6.4] - 2026-11-27
 

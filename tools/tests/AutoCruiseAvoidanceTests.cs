@@ -102,6 +102,31 @@ internal static class AutoCruiseAvoidanceTests
         Check(VectorLF3.Dot(fromHive, -East) > 0.85,
             $"Inside a hive's range alone the mecha must fly away from the hive (heading vs. away {VectorLF3.Dot(fromHive, -East):0.000}).");
 
+        // While auto-cruise runs, the target planet is moved to the front of the planet loading queues, keeping the
+        // order of the others. The patched coroutine and the queues must exist in the original game assembly.
+        var planets = new PlanetData[4];
+        for (int i = 0; i < planets.Length; i++)
+            planets[i] = (PlanetData)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(PlanetData));
+        var queue = new Queue<PlanetData>(planets);
+        ((MethodInfo)Member("MoveToFront")).Invoke(null, [queue, planets[2]]);
+        PlanetData[] order = queue.ToArray();
+        Check(order.Length == 4 && order[0] == planets[2] && order[1] == planets[0] && order[2] == planets[1] && order[3] == planets[3],
+            "The auto-cruise target planet must move to the front of the loading queue, the others keeping their order.");
+        var unrelated = (PlanetData)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(PlanetData));
+        ((MethodInfo)Member("MoveToFront")).Invoke(null, [queue, unrelated]);
+        Check(queue.Count == 4 && queue.Peek() == planets[2],
+            "A planet that is not queued must leave the loading queue unchanged.");
+        const BindingFlags gameStatics = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        MethodInfo coroutine = typeof(PlanetModelingManager).GetMethod("ModelingPlanetCoroutine", gameStatics, null, Type.EmptyTypes, null);
+        Check(coroutine != null && coroutine.ReturnType == typeof(void),
+            "PlanetModelingManager.ModelingPlanetCoroutine() must exist in the game assembly.");
+        foreach (string field in new[] { "currentModelingPlanet", "modPlanetReqList", "genPlanetReqList" })
+        {
+            FieldInfo info = typeof(PlanetModelingManager).GetField(field, gameStatics);
+            Check(info != null && (info.FieldType == typeof(PlanetData) || info.FieldType == typeof(Queue<PlanetData>)),
+                $"PlanetModelingManager.{field} must exist in the game assembly.");
+        }
+
         Console.WriteLine(_failures == 0
             ? $"Auto-cruise avoidance checks passed ({_checks} checks)."
             : $"Auto-cruise avoidance checks: {_failures} of {_checks} failed.");

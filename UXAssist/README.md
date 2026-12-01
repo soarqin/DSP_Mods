@@ -158,6 +158,7 @@
       * Requires `Drive Engine` level 2 and a navigation target. Enable the feature in the settings, select a target, then use the on-screen button or the shortcut (`K` by default) to start or stop cruising.
       * The button shows the current status and configured shortcut; change the shortcut in the system options.
       * Flies toward planets or stars, or follows Dark Fog Hives and Carriers, while avoiding obstacles and slowing near the destination
+      * Loads the target planet first and loads the planets of the arriving star system faster, so the target planet is visible and ready for landing sooner
       * Configure whether manual movement input stops cruising.
       * Optional warp: default minimum distance 2 AU and minimum core energy 800 MJ; requires the warp upgrade and a Space Warper
       * Optional auto boost: default minimum core energy 100 MJ
@@ -370,6 +371,7 @@
       * 需要 `驱动引擎` 2 级和导航目标。在设置中启用功能，选择目标后，使用屏幕上的按钮或快捷键（默认 `K`）启动或停止巡航。
       * 按钮显示当前状态和配置的快捷键；可在系统选项中修改快捷键。
       * 飞向行星或恒星，或跟踪黑雾巢穴和火种；途中避开障碍物，在接近目标时减速
+      * 先加载目标行星，并加快到达星系的行星加载，目标行星更早显示、更早可以降落
       * 可设置手动移动输入是否停止巡航。
       * 可选择使用曲速：默认最小距离为 2 AU、最低核心能量为 800 MJ；需要曲速升级和空间翘曲器。
       * 可选择自动加速：默认最低核心能量为 100 MJ

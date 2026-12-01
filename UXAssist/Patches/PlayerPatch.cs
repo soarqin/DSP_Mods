@@ -1102,6 +1102,90 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             }
         }
 
+        // Entering a star system, the game builds the planet models of the whole system one planet after another at a
+        // fixed two terrain chunks per frame (PlanetModelingManager.ModelingPlanetMain), about 70 frames a planet, and
+        // GameData.DetermineLocalPlanet registers no planet of the system as local, so landing is impossible, until
+        // all of them are built. At a low frame rate that takes tens of seconds while auto-cruise arrives a few
+        // seconds after entering the system, so the target planet is still invisible when the mecha reaches it.
+        // While auto-cruise runs, build the target planet first and keep building within a per-frame time budget.
+        private const double PlanetModelingFrameBudgetMs = 8.0;
+        private static bool _modelingExtraSteps;
+
+        [HarmonyPatch(typeof(PlanetModelingManager), nameof(PlanetModelingManager.ModelingPlanetCoroutine)), HarmonyPrefix]
+        private static void ModelingPlanetCoroutinePrefix()
+        {
+            if (!_enabled || _modelingExtraSteps)
+                return;
+            PrioritizeTargetPlanetLoading();
+        }
+
+        [HarmonyPatch(typeof(PlanetModelingManager), nameof(PlanetModelingManager.ModelingPlanetCoroutine)), HarmonyPostfix]
+        private static void ModelingPlanetCoroutinePostfix()
+        {
+            if (!_enabled || _modelingExtraSteps)
+                return;
+            _modelingExtraSteps = true;
+            try
+            {
+                long deadline = System.Diagnostics.Stopwatch.GetTimestamp() +
+                                (long)(PlanetModelingFrameBudgetMs * System.Diagnostics.Stopwatch.Frequency / 1000.0);
+                while (HasPlanetModelingWork() && System.Diagnostics.Stopwatch.GetTimestamp() < deadline)
+                {
+                    PrioritizeTargetPlanetLoading();
+                    PlanetModelingManager.ModelingPlanetCoroutine();
+                }
+            }
+            finally
+            {
+                _modelingExtraSteps = false;
+            }
+        }
+
+        private static bool HasPlanetModelingWork()
+        {
+            if (PlanetModelingManager.currentModelingPlanet != null)
+                return true;
+            Queue<PlanetData> queue = PlanetModelingManager.modPlanetReqList;
+            if (queue == null)
+                return false;
+            lock (queue)
+                return queue.Count > 0;
+        }
+
+        // Moves the auto-cruise target planet to the front of the terrain generation queue and, once no planet is
+        // being modeled, of the modeling queue. The compute thread and the modeling coroutine take planets from the
+        // front of these queues under the same locks.
+        private static void PrioritizeTargetPlanetLoading()
+        {
+            if (_targetType != ESpaceGuideType.Planet || _targetId == 0)
+                return;
+            PlanetData target = GameMain.galaxy?.PlanetById(_targetId);
+            if (target == null || target.loaded)
+                return;
+            MoveToFront(PlanetModelingManager.genPlanetReqList, target);
+            if (PlanetModelingManager.currentModelingPlanet == null)
+                MoveToFront(PlanetModelingManager.modPlanetReqList, target);
+        }
+
+        private static void MoveToFront(Queue<PlanetData> queue, PlanetData planet)
+        {
+            if (queue == null)
+                return;
+            lock (queue)
+            {
+                if (queue.Count < 2 || queue.Peek() == planet || !queue.Contains(planet))
+                    return;
+                PlanetData[] waiting = queue.ToArray();
+                queue.Clear();
+                queue.Enqueue(planet);
+                foreach (PlanetData other in waiting)
+                {
+                    if (other != planet)
+                        queue.Enqueue(other);
+                }
+            }
+        }
+
         [HarmonyPatch(typeof(PlayerMove_Sail), nameof(PlayerMove_Sail.GameTick)), HarmonyPostfix]
         // ReSharper disable once InconsistentNaming
         private static void PlayerMoveSailPostfix(PlayerMove_Sail __instance)
