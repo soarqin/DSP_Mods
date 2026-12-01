@@ -10,6 +10,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - `Auto-cruise`: Fix warping toward a planet or star stopping several AU short of it at high warp speeds, then starting a second warp and spending another Space Warper. Warp now eases off on approach and ends close to the target, including after passing a star at high drive-engine levels.
+- `Stop ejectors when available nodes are all filled up`: Fix ejectors on planets other than the current one still firing when Weaver is installed.
 
 ## [1.6.4] - 2026-11-27
 
@@ -984,6 +985,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### 修复
 
 - `自动巡航`：修复翘曲速度较高时，翘曲飞向行星或恒星会在离目标几个 AU 处提前停下，然后再次翘曲、多耗一个空间翘曲器的问题。现在接近目标时会逐渐降低翘曲速度，在目标附近结束翘曲，包括驱动引擎等级较高时经过恒星的情况。
+- `可用节点全部造完时停止弹射`：修复安装 Weaver 时，当前所在星球以外的弹射器仍会继续发射的问题。
 
 ## [1.6.4] - 2026-11-27
 
