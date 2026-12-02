@@ -224,6 +224,19 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
         private const double ResidualCompensationMinSpeed    = 100;
         private const float  WarpTurnDegreesPerTick          = 1.6f;
 
+        // Warp wind-down, mirroring PlayerController.UpdateEnvironment and PlayerMove_Sail.GameTick: once
+        // warpCommand is cleared, every tick first lowers warpState by this step and then still moves the
+        // mecha at the warp speed of the lowered state, so leaving full warp covers several AU.
+        private const double TickSeconds                 = 1.0 / 60.0;
+        private const double WarpStateFallPerTick        = 0.06667667f;
+        // PlayerMove_Sail clamps warpSpeedControl to this range while warping.
+        private const double MinWarpSpeedControl         = 0.2;
+        private const double WarpSpeedControlStepPerTick = 0.02;
+        // Toward a fixed target, warp speed is eased off so the distance left to the warp exit point stays
+        // about this many seconds of flight. Leave time for the 0.02-per-tick control to catch up when
+        // native attenuation falls after passing a star.
+        private const double WarpApproachLeadSeconds     = 1.0;
+
         // Reference-frame blending, mirroring PlayerMove_Sail.GameTick: the planet frame velocity
         // fades out between 150 m and 600 m of altitude and is fully gone above that.
         private const double ReferenceFrameFadeAltitude = 600.0;
@@ -528,16 +541,23 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             VectorLF3 targetDir    = ComputeDirection(player.uPosition, currentDir, Obstacles);
             if (player.warping)
             {
-                // Leave warp early enough that the ordinary sail brake can still settle the mecha before
-                // the arrival radius. Mirrors the 0.1 s look-ahead PlayerMove_Sail uses for its own
-                // planet warp guard, which does not cover star targets at all.
+                // Leave warp where the wind-down ends just outside the point from which the ordinary sail
+                // brake can still settle the mecha before the arrival radius. Ending the warp further out
+                // leaves the mecha beyond UseWarperDistance, which starts a second warp and spends another
+                // warper. The game's own planet warp guard does not cover star targets at all.
                 PlayerMove_Sail sail = controller.actionSail;
-                double warpExitDistance = _targetArriveThresholdRadius
-                                          + sail.currentWarpSpeed * 0.1
-                                          + player.mecha.maxSailSpeed * SailBrakeSecondsPerSpeed;
+                double maxWarpSpeed  = sail.maxWarpSpeed;
+                double targetAtten   = sail.targetAtten;
+                double brakeDistance = _targetArriveThresholdRadius + player.mecha.maxSailSpeed * SailBrakeSecondsPerSpeed;
+                double warpExitDistance = GetWarpExitDistance(
+                    maxWarpSpeed, player.warpState, targetAtten * sail.warpSpeedControl, brakeDistance);
                 if (distance <= warpExitDistance)
                     player.warpCommand = false;
-                UpdateSailVelocity(controller, currentDir, currentSpeed, targetDir, currentSpeed);
+                // Hold the warp speed control during the wind-down so it cannot outrun the exit estimate.
+                double warpControlLimit = player.warpCommand
+                    ? GetApproachWarpSpeedControl(maxWarpSpeed, player.warpState, targetAtten, distance - brakeDistance)
+                    : sail.warpSpeedControl;
+                UpdateSailVelocity(controller, currentDir, currentSpeed, targetDir, currentSpeed, warpControlLimit);
                 return;
             }
 
@@ -559,6 +579,49 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
 
             UpdateSailVelocity(controller, currentDir, currentSpeed, targetDir, GetApproachSpeedLimit(mecha, distance));
         }
+
+        /// <summary>
+        /// Warp speed for a warp state and exponent scale (target attenuation times warp speed control),
+        /// as <c>PlayerMove_Sail.currentWarpSpeed</c> computes it.
+        /// </summary>
+        private static double GetWarpSpeed(double maxWarpSpeed, double warpState, double exponentScale) =>
+            maxWarpSpeed * (Math.Pow(1001.0, warpState * exponentScale) - 1.0) / 1000.0;
+
+        /// <summary>
+        /// Distance from the target at which clearing warpCommand this tick lets the warp wind down to a
+        /// stop no closer than <paramref name="stopDistance"/>, allowing one more warp tick for the
+        /// decision to land on.
+        /// </summary>
+        private static double GetWarpExitDistance(double maxWarpSpeed, double warpState, double exponentScale, double stopDistance)
+        {
+            double distance = stopDistance + GetWarpSpeed(maxWarpSpeed, warpState, exponentScale) * TickSeconds;
+            for (double state = warpState - WarpStateFallPerTick; state > 0.0; state -= WarpStateFallPerTick)
+                distance += GetWarpSpeed(maxWarpSpeed, state, exponentScale) * TickSeconds;
+            return distance;
+        }
+
+        /// <summary>
+        /// Highest warp speed control that keeps the distance left to the warp exit point about
+        /// <see cref="WarpApproachLeadSeconds"/> of flight away.
+        /// </summary>
+        private static double GetApproachWarpSpeedControl(double maxWarpSpeed, double warpState, double targetAtten, double remaining)
+        {
+            double exponent = warpState * targetAtten;
+            if (exponent <= Epsilon || maxWarpSpeed <= Epsilon)
+                return 1.0;
+            double desiredSpeed = Math.Max(remaining, 0.0) / WarpApproachLeadSeconds;
+            double control = Math.Log(1.0 + 1000.0 * desiredSpeed / maxWarpSpeed) / (Math.Log(1001.0) * exponent);
+            return Clamp(control, MinWarpSpeedControl, 1.0);
+        }
+
+        /// <summary>
+        /// Moves the warp speed control toward <paramref name="targetControl"/> by at most one step per tick.
+        /// </summary>
+        private static double StepWarpSpeedControl(double currentControl, double targetControl) =>
+            Clamp(
+                currentControl + Clamp(targetControl - currentControl, -WarpSpeedControlStepPerTick, WarpSpeedControlStepPerTick),
+                MinWarpSpeedControl,
+                1.0);
 
         /// <summary>
         /// Caps the cruise speed so the sail brake can still bring the mecha down to a usable arrival
@@ -881,12 +944,14 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
         /// Updates sail acceleration, braking, steering and the visual velocity the game derives the
         /// mecha heading from.
         /// </summary>
+        /// <param name="warpControlLimit">Highest warp speed control allowed while warping.</param>
         private static void UpdateSailVelocity(
             PlayerController controller,
             VectorLF3        currentDir,
             double           currentSpeed,
             VectorLF3        targetDir,
-            double           targetSpeed)
+            double           targetSpeed,
+            double           warpControlLimit = 1.0)
         {
             PlayerMove_Sail sail         = controller.actionSail;
             Player          player       = controller.player;
@@ -912,7 +977,7 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             _warpHeadingBeforeRotation = player.uRotation;
             _warpTargetDirection = _warpSteeringPending ? targetDir : default;
 
-            AdaptWarpSpeedControl(controller, targetDir);
+            AdaptWarpSpeedControl(controller, targetDir, warpControlLimit);
 
             // Smooth velocity changes.
             VectorLF3 targetVelocity = targetDir * stepSpeed;
@@ -968,7 +1033,7 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             player.uRotation = Quaternion.AngleAxis(remainingAngle, turnAxis) * player.uRotation;
         }
 
-        private static void AdaptWarpSpeedControl(PlayerController controller, VectorLF3 targetDir)
+        private static void AdaptWarpSpeedControl(PlayerController controller, VectorLF3 targetDir, double warpControlLimit)
         {
             Player player = controller.player;
             if (!player.warping || VFInput._sailSpeedUp || controller.input0.y < 0f)
@@ -977,15 +1042,10 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             Vector3 warpDirection = player.uRotation * Vector3.forward;
             float turnAngle = Vector3.Angle(warpDirection, targetDir);
             double turnSeverity = Clamp((turnAngle - 15.0) / 45.0, 0.0, 1.0);
-            double targetControl = 1.0 - turnSeverity * turnSeverity * (3.0 - 2.0 * turnSeverity) * 0.8;
-            double controlDelta = Clamp(
-                targetControl - controller.actionSail.warpSpeedControl,
-                -0.02,
-                0.02);
-            controller.actionSail.warpSpeedControl = Clamp(
-                controller.actionSail.warpSpeedControl + controlDelta,
-                0.2,
-                1.0);
+            double targetControl = 1.0 - turnSeverity * turnSeverity * (3.0 - 2.0 * turnSeverity) * (1.0 - MinWarpSpeedControl);
+            controller.actionSail.warpSpeedControl = StepWarpSpeedControl(
+                controller.actionSail.warpSpeedControl,
+                Math.Min(targetControl, warpControlLimit));
         }
 
         private static VectorLF3 SmoothVelocity(

@@ -11,6 +11,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `Auto-cruise`: When cruising into a star system, the target planet is now loaded first and the planets of the system load several times faster, so the target planet no longer stays invisible after the mecha reaches it and landing is possible sooner. This matters most at low frame rates. While planets load, this takes up to 8 ms more per frame.
 
+### Fixed
+
+- `Auto-cruise`: Fix warping toward a planet or star stopping several AU short of it at high warp speeds, then starting a second warp and spending another Space Warper. Warp now eases off on approach and ends close to the target, including after passing a star at high drive-engine levels.
+
 ## [1.6.4] - 2026-11-27
 
 ### Added
@@ -984,6 +988,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### 变更
 
 - `自动巡航`：巡航进入星系时，先加载目标行星，并把该星系行星的加载速度提高数倍。机甲到达后，目标行星不会再长时间看不见，也能更早降落。帧率越低，效果越明显。加载行星期间，每帧最多多用 8 毫秒。
+
+### 修复
+
+- `自动巡航`：修复翘曲速度较高时，翘曲飞向行星或恒星会在离目标几个 AU 处提前停下，然后再次翘曲、多耗一个空间翘曲器的问题。现在接近目标时会逐渐降低翘曲速度，在目标附近结束翘曲，包括驱动引擎等级较高时经过恒星的情况。
 
 ## [1.6.4] - 2026-11-27
 

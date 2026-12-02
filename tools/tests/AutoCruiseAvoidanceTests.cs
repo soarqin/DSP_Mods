@@ -59,6 +59,53 @@ internal static class AutoCruiseAvoidanceTests
         return (VectorLF3)((MethodInfo)Member("ComputeDirection")).Invoke(null, [Mecha, heading, list]);
     }
 
+    private static double Call(string name, params object[] arguments) =>
+        (double)((MethodInfo)Member(name)).Invoke(null, arguments);
+
+    // Flies a straight warp at a fixed target with the tick order of the game: PlayerController.UpdateEnvironment
+    // moves warpState, PlayerMove_Sail.GameTick moves the mecha at the warp speed, and the auto-cruise postfix
+    // then decides on the warp exit and the warp speed control. Returns the distance left when the warp ends.
+    private static double SimulateWarpArrival(double startDistance, double maxWarpSpeed, double targetAtten, double stopDistance,
+        double? starOffsetAU = null)
+    {
+        double distance = startDistance;
+        float warpState = 0f;
+        double control = 1.0;
+        bool warpCommand = true;
+        for (int tick = 0; tick < 60 * 3600; tick++)
+        {
+            warpState = warpCommand ? Math.Min(1f, warpState + 0.0055655558f) : warpState - 0.06667667f;
+            if (warpState <= 0.0)
+                return distance;
+            // Native movement includes ordinary sail velocity as well as warp velocity. Re-evaluate
+            // attenuation after moving, just as the postfix's getter does.
+            double attenuation = Attenuation(distance);
+            double warpSpeed = maxWarpSpeed * (Math.Pow(1001.0, warpState * attenuation * control) - 1.0) / 1000.0;
+            distance -= (warpSpeed + (starOffsetAU.HasValue ? 2000.0 : 0.0)) / 60.0;
+            attenuation = Attenuation(distance);
+            if (warpCommand && distance <= Call("GetWarpExitDistance", maxWarpSpeed, (double)warpState, attenuation * control, stopDistance))
+                warpCommand = false;
+            double limit = warpCommand
+                ? Call("GetApproachWarpSpeedControl", maxWarpSpeed, (double)warpState, attenuation, distance - stopDistance)
+                : control;
+            control = Call("StepWarpSpeedControl", control, Math.Min(1.0, limit));
+        }
+        return double.NaN;
+
+        double Attenuation(double remaining)
+        {
+            if (!starOffsetAU.HasValue)
+                return targetAtten;
+            // Native targetAtten for a planet at the origin and a star five AU off the flight path.
+            double starAlongPath = remaining + starOffsetAU.Value * GalaxyData.AU;
+            double starDistance = Math.Sqrt(starAlongPath * starAlongPath + Math.Pow(5.0 * GalaxyData.AU, 2.0));
+            double stellar = Math.Pow(Math.Clamp(1.0 - (starDistance - 80000.0) / 2400000.0, 0.0, 1.0), 2.0)
+                             * 0.36 * Math.Clamp(starAlongPath / starDistance + 0.7, 0.0, 1.0);
+            double planetary = Math.Pow(Math.Clamp(1.0 - (remaining - PlanetRadius - 3000.0) / 160000.0, 0.0, 1.0), 2.5) * 0.68;
+            return 1.0 - Math.Max(stellar, planetary);
+        }
+    }
+
     private static int Main(string[] args)
     {
         if (args.Length != 1) throw new ArgumentException("Usage: AutoCruiseAvoidanceTests <UXAssist.dll>");
@@ -101,6 +148,33 @@ internal static class AutoCruiseAvoidanceTests
         VectorLF3 fromHive = Direction(North, nearbyHive);
         Check(VectorLF3.Dot(fromHive, -East) > 0.85,
             $"Inside a hive's range alone the mecha must fly away from the hive (heading vs. away {VectorLF3.Dot(fromHive, -East):0.000}).");
+
+        // A warp toward a fixed target must end between the sail-brake point and the default 2 AU warp
+        // distance, or auto-cruise stops short and spends another warper on a second warp.
+        const double planetArrival = 6000.0 + 100.0;
+        const double maxSailSpeed = 2000.0;
+        double stopDistance = planetArrival + maxSailSpeed * Constant("SailBrakeSecondsPerSpeed");
+        foreach (double maxWarpSpeed in new[] { 240000.0, 1000000.0, 3960000.0, 24000000.0 })
+        foreach (double targetAtten in new[] { 1.0, 0.64 })
+        foreach (double startAU in new[] { 2.5, 10.0, 80.0, 600.0 })
+        {
+            double stop = SimulateWarpArrival(startAU * GalaxyData.AU, maxWarpSpeed, targetAtten, stopDistance);
+            Check(stop >= stopDistance && stop < stopDistance + 0.5 * GalaxyData.AU,
+                $"A warp from {startAU} AU at {maxWarpSpeed / 2400000.0:0.###} ly/s (attenuation {targetAtten}) must end just outside the sail-brake point ({(stop - stopDistance) / GalaxyData.AU:0.###} AU past it).");
+        }
+
+        // Passing a star removes its attenuation before arrival. At high drive-engine levels the
+        // approach control must start slowing early enough to avoid another warp after wind-down.
+        const double arrivalRadius = PlanetRadius + 100.0;
+        double planetStopDistance = arrivalRadius + maxSailSpeed * Constant("SailBrakeSecondsPerSpeed");
+        foreach (double maxWarpSpeed in new[] { 3960000.0, 12000000.0, 24000000.0 })
+        foreach (double starOffsetAU in new[] { -60.0, -40.0, -20.0, 20.0 })
+        foreach (double startAU in new[] { 10.0, 80.0, 600.0 })
+        {
+            double stop = SimulateWarpArrival(startAU * GalaxyData.AU, maxWarpSpeed, 1.0, planetStopDistance, starOffsetAU);
+            Check(stop > arrivalRadius && stop < 2.0 * GalaxyData.AU,
+                $"A warp from {startAU} AU at {maxWarpSpeed / 2400000.0:0.###} ly/s past a star at {starOffsetAU} AU must end outside the planet and inside the default warp restart distance ({stop / GalaxyData.AU:0.###} AU remaining).");
+        }
 
         // While auto-cruise runs, the target planet is moved to the front of the planet loading queues, keeping the
         // order of the others. The patched coroutine and the queues must exist in the original game assembly.
