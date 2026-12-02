@@ -233,8 +233,9 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
         private const double MinWarpSpeedControl         = 0.2;
         private const double WarpSpeedControlStepPerTick = 0.02;
         // Toward a fixed target, warp speed is eased off so the distance left to the warp exit point stays
-        // about this many seconds of flight, letting the exit land close to the target in one warp.
-        private const double WarpApproachLeadSeconds     = 0.3;
+        // about this many seconds of flight. Leave time for the 0.02-per-tick control to catch up when
+        // native attenuation falls after passing a star.
+        private const double WarpApproachLeadSeconds     = 1.0;
 
         // Reference-frame blending, mirroring PlayerMove_Sail.GameTick: the planet frame velocity
         // fades out between 150 m and 600 m of altitude and is fully gone above that.
