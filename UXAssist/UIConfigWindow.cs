@@ -683,6 +683,8 @@ public static class UIConfigWindow
         wnd.AddTipsButton2(x + checkBoxForMeasureTextWidth.Width + 5f, y + 6f, tab4, I18NKeys.EnhancedCountControlForHandMake, I18NKeys.EnhancedCountControlForHandMakeTips, "enhanced-count-control-tips");
         y += 36f;
         wnd.AddCheckBox(x, y, tab4, PlayerPatch.ShortcutKeysForStarsNameEnabled, I18NKeys.ShortcutKeysForShowingStarsName);
+        y += 36f;
+        wnd.AddCheckBox(x, y, tab4, PlayerPatch.ShowCosmicMessagePicker, I18NKeys.ShowCosmicMessagePicker);
 
         {
             y += 36f;
@@ -714,6 +716,10 @@ public static class UIConfigWindow
             var dfCarrierY = y;
             txt = wnd.AddText2(x + 20f, y, tab4, I18NKeys.DarkFogCarrierFollowDistance, 13, "dark-fog-carrier-follow-distance");
             autoCruiseSliderLabelWidth = Mathf.Max(autoCruiseSliderLabelWidth, UI.Util.GetPreferredWidth(txt));
+            y += 27f;
+            var cosmicMessageY = y;
+            txt = wnd.AddText2(x + 20f, y, tab4, I18NKeys.CosmicMessageFollowDistance, 13, "cosmic-message-follow-distance");
+            autoCruiseSliderLabelWidth = Mathf.Max(autoCruiseSliderLabelWidth, UI.Util.GetPreferredWidth(txt));
 
             var sliderX = x + 20f + autoCruiseSliderLabelWidth + 5f;
             const float sliderWidth = 160f;
@@ -722,6 +728,9 @@ public static class UIConfigWindow
             var speedUpEnergySlider = wnd.AddSideSlider(sliderX, speedUpEnergyY, tab4, PlayerPatch.UseSpeedUpMinimalEnergy, new EnergyMapper(), "0", sliderWidth, -100f).WithFontSize(13);
             var dfHiveSlider = wnd.AddSideSlider(sliderX, dfHiveY, tab4, PlayerPatch.DFHiveFollowDistance, new DistanceMapperHive(), "0.0", sliderWidth, -100f).WithFontSize(13);
             var dfCarrierSlider = wnd.AddSideSlider(sliderX, dfCarrierY, tab4, PlayerPatch.DFCarrierFollowDistance, new DistanceMapperCarrier(), "0.0", sliderWidth, -100f).WithFontSize(13);
+            var cosmicMessageSlider = wnd.AddSideSlider(sliderX, cosmicMessageY, tab4, PlayerPatch.CosmicMessageFollowDistance,
+                new MyWindow.RangeValueMapper<int>(CosmicMessageCruise.MinFollowDistance, CosmicMessageCruise.MaxFollowDistance),
+                "0", sliderWidth, -100f).WithFontSize(13);
 
             PlayerPatch.AutoCruiseEnabled.SettingChanged += NavSettingChanged;
             PlayerPatch.UseWarper.SettingChanged += NavSettingChanged;
@@ -742,6 +751,7 @@ public static class UIConfigWindow
                 speedUpEnergySlider.SetEnable(PlayerPatch.AutoCruiseEnabled.Value && PlayerPatch.UseSpeedUp.Value);
                 dfHiveSlider.SetEnable(PlayerPatch.AutoCruiseEnabled.Value);
                 dfCarrierSlider.SetEnable(PlayerPatch.AutoCruiseEnabled.Value);
+                cosmicMessageSlider.SetEnable(PlayerPatch.AutoCruiseEnabled.Value);
             }
         }
         var tab5 = wnd.AddTab(trans, I18NKeys.DysonSphere);

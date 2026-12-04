@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using System;
+using UnityEngine;
 using UXAssist.Common;
 using UXAssist.UI;
 using Util = UXAssist.UI.Util;
@@ -8,6 +9,20 @@ namespace UXAssist.Functions.UI;
 internal static class AutoCruiseUI
 {
     public static MyCheckButton ToggleAutoCruise;
+    private static CosmicMessageCruisePicker _cosmicMessagePicker;
+    private static bool _cosmicMessagePickerUnavailable;
+
+    internal static void Uninit()
+    {
+        _cosmicMessagePickerUnavailable = true;
+        if (Patches.PlayerPatch.ShowCosmicMessagePicker != null)
+            Patches.PlayerPatch.ShowCosmicMessagePicker.SettingChanged -= OnCosmicMessagePickerSettingChanged;
+        _cosmicMessagePicker?.Destroy();
+        _cosmicMessagePicker = null;
+        CosmicMessageRouteLine.Clear();
+    }
+
+    internal static void OnInputUpdate() => _cosmicMessagePicker?.HandleInput();
 
     public static void OnUpdate()
     {
@@ -28,6 +43,7 @@ internal static class AutoCruiseUI
         rectTrans.anchoredPosition3D = new Vector3(-80f, 185f, 0f);
         rectTrans.localScale = new Vector3(1f, 1f, 1f);
 
+        Patches.PlayerPatch.ShowCosmicMessagePicker.SettingChanged += OnCosmicMessagePickerSettingChanged;
         UpdateToggleAutoCruiseCheckButtonVisiblility();
         ToggleAutoCruise.OnChecked += Patches.PlayerPatch.AutoNavigation.Toggle;
         ToggleAutoCruise.OnChecked += UpdateToggleAutoCruiseCheckButtonVisiblility;
@@ -35,15 +51,44 @@ internal static class AutoCruiseUI
 
     public static void UpdateToggleAutoCruiseCheckButtonVisiblility()
     {
+        var hasCosmicGuide = Patches.PlayerPatch.AutoNavigation.HasCosmicMessageGuide;
+        if (!hasCosmicGuide) CosmicMessageRouteLine.Clear();
         if (ToggleAutoCruise == null) return;
         var active = Patches.PlayerPatch.AutoCruiseEnabled.Value
-                     && Patches.PlayerPatch.AutoNavigation.HasNavigationTarget();
+                     && (hasCosmicGuide || Patches.PlayerPatch.AutoNavigation.HasNavigationTarget());
         // MyCheckButton.Checked only refreshes the colours; the label lives on the OnChecked
         // handlers. Auto-cruise can also be toggled by its shortcut or stopped automatically on
         // arrival, so the label has to be refreshed here as well or it goes stale.
         ToggleAutoCruise.Checked = Patches.PlayerPatch.AutoNavigation.IsActive;
         UpdateToggleAutoCruiseLabel();
         ToggleAutoCruise.gameObject.SetActive(active);
+        UpdateCosmicMessagePicker();
+    }
+
+    private static void OnCosmicMessagePickerSettingChanged(object sender, EventArgs args) => UpdateCosmicMessagePicker();
+
+    private static void UpdateCosmicMessagePicker()
+    {
+        if (Patches.PlayerPatch.ShowCosmicMessagePicker?.Value != true || DSPGame.IsMenuDemo || !GameMain.isRunning || GameMain.mainPlayer == null)
+        {
+            _cosmicMessagePicker?.Hide();
+            return;
+        }
+        if (_cosmicMessagePickerUnavailable) return;
+        var uiGame = UIRoot.instance?.uiGame;
+        if (uiGame == null || !uiGame.lowGroup) return;
+        try
+        {
+            _cosmicMessagePicker ??= CosmicMessageCruisePicker.Create(uiGame);
+            _cosmicMessagePicker?.Refresh();
+        }
+        catch (Exception e)
+        {
+            _cosmicMessagePickerUnavailable = true;
+            _cosmicMessagePicker?.Destroy();
+            _cosmicMessagePicker = null;
+            UXAssist.Logger.LogWarning($"Could not create the cosmic-message cruise picker: {e}");
+        }
     }
 
     private static void UpdateToggleAutoCruiseLabel()

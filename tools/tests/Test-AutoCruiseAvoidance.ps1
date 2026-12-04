@@ -1,7 +1,7 @@
 #requires -Version 5.1
-# Runs the auto-cruise obstacle avoidance of a built UXAssist.dll against the original game assemblies, without Unity.
+# Runs auto-cruise regressions against the original game assemblies, without Unity.
 [CmdletBinding()]
-param([string]$GameRoot, [string]$UXAssistDll)
+param([string]$GameRoot, [string]$UXAssistDll, [string]$CoordinatesJson)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -35,6 +35,7 @@ $null = [IO.Directory]::CreateDirectory($testRoot)
 Set-Content -LiteralPath (Join-Path $testRoot 'Directory.Build.props') -Value '<Project />' -Encoding UTF8
 Set-Content -LiteralPath (Join-Path $testRoot 'Directory.Build.targets') -Value '<Project />' -Encoding UTF8
 $tests = [Security.SecurityElement]::Escape((Join-Path $PSScriptRoot 'AutoCruiseAvoidanceTests.cs'))
+$cosmicTests = [Security.SecurityElement]::Escape((Join-Path $PSScriptRoot 'CosmicMessageCruiseTests.cs'))
 $originalDll = [Security.SecurityElement]::Escape((Join-Path $managed 'Assembly-CSharp.dll'))
 $unityDll = [Security.SecurityElement]::Escape((Join-Path $managed 'UnityEngine.CoreModule.dll'))
 $project = Join-Path $testRoot 'AutoCruiseTests.csproj'
@@ -49,10 +50,16 @@ Set-Content -LiteralPath $project -Encoding UTF8 -Value @"
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$tests" />
+    <Compile Include="$cosmicTests" />
     <Reference Include="Assembly-CSharp" HintPath="$originalDll" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$unityDll" />
   </ItemGroup>
 </Project>
 "@
-& dotnet run --project $project -c Release -- $modDll
+$fixtures = if ($CoordinatesJson) { (Resolve-Path -LiteralPath $CoordinatesJson).Path } else { '-' }
+$assets = [IO.File]::ReadAllText((Join-Path $repoRoot 'UXAssist\obj\project.assets.json')) | ConvertFrom-Json
+$baseLib = $assets.libraries.PSObject.Properties | Where-Object Name -Like 'BepInEx.BaseLib/*' | Select-Object -First 1
+$cache = $assets.packageFolders.PSObject.Properties.Name | Select-Object -First 1
+$bepInEx = Join-Path (Join-Path $cache $baseLib.Value.path) 'lib\netstandard2.0\BepInEx.dll'
+& dotnet run --project $project -c Release -- $modDll $fixtures $managed (Resolve-Path -LiteralPath $bepInEx).Path
 if ($LASTEXITCODE -ne 0) { throw "Auto-cruise avoidance checks failed (exit $LASTEXITCODE)." }

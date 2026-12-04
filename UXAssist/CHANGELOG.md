@@ -7,6 +7,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `Auto-cruise`: An optional lower-right selector shows cosmic message numbers, bodies in the loaded save, and XYZ coordinates. It is hidden by default and can be shown without auto-cruise. During a cruise, the guide shows the remaining distance and stays available after manual takeover. The cosmic message follow distance can be set from 50 to 500 m (default 200 m).
+
 ### Changed
 
 - `Auto-cruise`: When cruising into a star system, the target planet is now loaded first and the planets of the system load several times faster, so the target planet no longer stays invisible after the mecha reaches it and landing is possible sooner. This matters most at low frame rates. While planets load, this takes up to 8 ms more per frame.
@@ -986,6 +990,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 本更新日志采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
 ## [Unreleased]
+
+### 新增
+
+- `自动巡航`：可在右下角显示宇宙讯息编号、当前存档中的讯息主体和 XYZ 坐标。下拉框默认关闭，是否显示不受自动巡航开关影响。巡航途中显示导引线和剩余距离，手动接管后仍可查看。宇宙讯息追踪距离可设为 50–500 米，默认 200 米。
 
 ### 变更
 
