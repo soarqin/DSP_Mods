@@ -7,9 +7,11 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.6.5] - 2026-12-05
+
 ### Added
 
-- `Auto-cruise`: An optional lower-right selector shows cosmic message numbers, bodies in the loaded save, and XYZ coordinates. It is hidden by default and can be shown without auto-cruise. During a cruise, the guide shows the remaining distance and stays available after manual takeover. The cosmic message follow distance can be set from 50 to 500 m (default 200 m).
+- On DSP 0.10.35.29642, enable `Show cosmic message coordinates` (off by default) to see message numbers, bodies in the loaded save, and XYZ coordinates in the lower-right selector, even when auto-cruise is off. With auto-cruise enabled, select a message to fly toward it. The guide shows the remaining distance and stays visible after manual takeover. The follow distance can be set from 50 to 500 m (default 200 m).
 
 ### Changed
 
@@ -19,7 +21,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `Auto-cruise`: Fix warping toward a planet or star stopping several AU short of it at high warp speeds, then starting a second warp and spending another Space Warper. Warp now eases off on approach and ends close to the target, including after passing a star at high drive-engine levels.
 - `Stop ejectors when available nodes are all filled up`: Fix ejectors on planets other than the current one still firing when Weaver is installed.
-- `Stop ejectors when available nodes are all filled up`: Leave unsupported ejector methods unchanged if a game or Weaver update changes their orbit checks, and remove failed Weaver patches without disabling the local-planet patch.
+- If a game or Weaver update changes the ejector orbit checks used by `Stop ejectors when available nodes are all filled up`, affected ejectors fall back to their default behavior. If only Weaver is affected, the option still works on the current planet.
 
 ## [1.6.4] - 2026-11-27
 
@@ -991,9 +993,11 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.6.5] - 2026-12-05
+
 ### 新增
 
-- `自动巡航`：可在右下角显示宇宙讯息编号、当前存档中的讯息主体和 XYZ 坐标。下拉框默认关闭，是否显示不受自动巡航开关影响。巡航途中显示导引线和剩余距离，手动接管后仍可查看。宇宙讯息追踪距离可设为 50–500 米，默认 200 米。
+- 在 DSP 0.10.35.29642 中启用「显示宇宙讯息坐标」（默认关闭）后，即使未启用自动巡航，也可以在右下角查看宇宙讯息编号、当前存档中的讯息主体和 XYZ 坐标。启用自动巡航后，选中讯息即可飞往目标。巡航途中显示导引线和剩余距离，手动接管后仍可查看。宇宙讯息追踪距离可设为 50–500 米，默认 200 米。
 
 ### 变更
 
@@ -1003,7 +1007,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `自动巡航`：修复翘曲速度较高时，翘曲飞向行星或恒星会在离目标几个 AU 处提前停下，然后再次翘曲、多耗一个空间翘曲器的问题。现在接近目标时会逐渐降低翘曲速度，在目标附近结束翘曲，包括驱动引擎等级较高时经过恒星的情况。
 - `可用节点全部造完时停止弹射`：修复安装 Weaver 时，当前所在星球以外的弹射器仍会继续发射的问题。
-- `可用节点全部造完时停止弹射`：当游戏或 Weaver 更新改变弹射器轨道判断时，保留不支持的方法原状；Weaver 修补失败时移除失败补丁，不影响当前星球的修补。
+- 如果游戏或 Weaver 更新改变了「可用节点全部造完时停止弹射」所依赖的轨道判断，受影响的弹射器会恢复默认行为。如果只有 Weaver 受影响，该选项在当前星球仍然生效。
 
 ## [1.6.4] - 2026-11-27
 
@@ -1968,6 +1972,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 </details>
 
+[1.6.5]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/UXAssist/v/1.6.5/
 [1.6.4]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/UXAssist/v/1.6.4/
 [1.6.3]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/UXAssist/v/1.6.3/
 [1.6.2]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/UXAssist/v/1.6.2/
