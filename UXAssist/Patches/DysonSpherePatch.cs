@@ -6,6 +6,7 @@ using HarmonyLib;
 using UnityEngine.UI;
 using UXAssist.Common;
 using UXAssist.Common.ModCompat;
+using UXAssist.Common.Patching;
 using UXAssist.Common.Utils;
 using GameLogicProc = UXAssist.Common.GameLogic;
 
@@ -285,6 +286,14 @@ public class DysonSpherePatch : PatchImpl<DysonSpherePatch>
                 }
                 catch (System.Exception e)
                 {
+                    try
+                    {
+                        _patch.Unpatch(method, HarmonyPatchType.Transpiler, _patch.Id);
+                    }
+                    catch (System.Exception cleanupError)
+                    {
+                        UXAssist.Logger.LogWarning($"Failed to remove Weaver ejector patch: {cleanupError}");
+                    }
                     UXAssist.Logger.LogWarning($"Failed to patch Weaver ejectors: {e}");
                 }
             }
@@ -407,19 +416,50 @@ public class DysonSpherePatch : PatchImpl<DysonSpherePatch>
             _nodeForAbsorb[starIndex] = null;
         }
         // Harmony transpiler: EjectorComponent_InternalUpdate_Transpiler
-        // Target: EjectorComponent.InternalUpdate
-        // Fallback: None — patch will fail loudly if the target method body changes.
+        // Target: EjectorComponent.InternalUpdate, Weaver.Optimizations.Ejectors.OptimizedEjector.InternalUpdate
+        // Fallback: TranspilerGuard returns original instructions when either orbit check is not found.
         [HarmonyTranspiler]
         [HarmonyPatch(typeof(EjectorComponent), nameof(EjectorComponent.InternalUpdate))]
         private static IEnumerable<CodeInstruction> EjectorComponent_InternalUpdate_Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator, MethodBase original)
         {
+            var runtimeOrbitId = AccessTools.Field(original.DeclaringType, nameof(EjectorComponent.runtimeOrbitId));
+            var autoOrbit = AccessTools.Field(original.DeclaringType, nameof(EjectorComponent.autoOrbit));
+            var parameters = original.GetParameters();
+            if (original.IsStatic || parameters.Length < 3 || parameters[2].ParameterType != typeof(DysonSwarm) ||
+                runtimeOrbitId?.FieldType != typeof(int) || autoOrbit?.FieldType != typeof(bool))
+            {
+                UXAssist.Logger?.LogWarning($"Unsupported ejector signature: {original}; returning original instructions.");
+                return instructions;
+            }
             var matcher = new CodeMatcher(instructions, generator);
             matcher.MatchForward(false,
                 // if (this.runtimeOrbitId == 0
                 new CodeMatch(OpCodes.Ldarg_0),
-                new CodeMatch(OpCodes.Ldfld, AccessTools.Field(original.DeclaringType, nameof(EjectorComponent.runtimeOrbitId))),
-                new CodeMatch(OpCodes.Brtrue)
-            ).Advance(2).InsertAndAdvance(
+                new CodeMatch(OpCodes.Ldfld, runtimeOrbitId),
+                new CodeMatch(ci => ci.opcode == OpCodes.Brtrue || ci.opcode == OpCodes.Brtrue_S)
+            );
+            if (matcher.IsInvalid)
+                return matcher.Finish(instructions, UXAssist.Logger, nameof(EjectorComponent_InternalUpdate_Transpiler));
+            var orbitCheck = matcher.Pos + 2;
+
+            // Validate both sites before editing so fallback cannot retain a partial patch.
+            matcher.Advance(3).MatchForward(false,
+                new CodeMatch(OpCodes.Ldarg_0),
+                new CodeMatch(OpCodes.Ldfld, autoOrbit),
+                new CodeMatch(ci => ci.opcode == OpCodes.Brfalse || ci.opcode == OpCodes.Brfalse_S)
+            );
+            if (matcher.IsInvalid)
+                return matcher.Finish(instructions, UXAssist.Logger, nameof(EjectorComponent_InternalUpdate_Transpiler));
+            var jmpTarget = (Label)matcher.InstructionAt(2).operand;
+            var labels = matcher.Labels;
+            matcher.Labels = [];
+            // Do not search for another orbit when only the node gate stopped this ejector.
+            matcher.Insert(
+                new CodeInstruction(OpCodes.Ldarg_0).WithLabels(labels),
+                new CodeInstruction(OpCodes.Ldfld, runtimeOrbitId),
+                new CodeInstruction(OpCodes.Brtrue, jmpTarget)
+            );
+            matcher.Start().Advance(orbitCheck).Insert(
                 // || !StopEjectOnNodeComplete.AnyNodeForAbsorb(this.starData.index))
                 new CodeInstruction(OpCodes.Ldc_I4_0),
                 new CodeInstruction(OpCodes.Cgt),
@@ -430,21 +470,6 @@ public class DysonSpherePatch : PatchImpl<DysonSpherePatch>
                 new CodeInstruction(OpCodes.And)
             );
 
-            // Do not search for next orbit if runtimeOrbitId is not 0 (which means nodes are completed)
-            Label? jmpTarget = null;
-            matcher.MatchForward(false,
-                new CodeMatch(OpCodes.Ldarg_0),
-                new CodeMatch(OpCodes.Ldfld, AccessTools.Field(original.DeclaringType, nameof(EjectorComponent.autoOrbit))),
-                new CodeMatch(ci => ci.Branches(out jmpTarget))
-            );
-            if (jmpTarget == null) return matcher.InstructionEnumeration();
-            var labels = matcher.Labels;
-            matcher.Labels = [];
-            matcher.Insert(
-                new CodeInstruction(OpCodes.Ldarg_0).WithLabels(labels),
-                new CodeInstruction(OpCodes.Ldfld, AccessTools.Field(original.DeclaringType, nameof(EjectorComponent.runtimeOrbitId))),
-                new CodeInstruction(OpCodes.Brtrue, jmpTarget.Value)
-            );
             return matcher.InstructionEnumeration();
         }
         // Harmony transpiler: DysonNode_ConstructSp_Transpiler
