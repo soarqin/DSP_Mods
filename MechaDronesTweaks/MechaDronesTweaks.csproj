@@ -4,7 +4,7 @@
     <AssemblyName>MechaDronesTweaks</AssemblyName>
     <BepInExPluginGuid>org.soardev.mechadronestweaks</BepInExPluginGuid>
     <Description>DSP MOD - MechaDronesTweaks</Description>
-    <Version>1.1.4</Version>
+    <Version>1.1.5</Version>
     <PackHasChangelog>true</PackHasChangelog>
   </PropertyGroup>
 </Project>

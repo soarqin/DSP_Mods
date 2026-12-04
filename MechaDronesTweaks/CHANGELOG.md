@@ -7,6 +7,8 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-05
+
 ### Fixed
 
 - Fix `SkipStage1` so construction drones can skip the initial low-speed part of takeoff.
@@ -61,6 +63,8 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-05
+
 ### 修复
 
 - 修复 `SkipStage1`，让建设机能够跳过起飞时的低速阶段。
@@ -108,7 +112,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 </details>
 
-[Unreleased]: https://github.com/soarqin/DSP_Mods/compare/e2d83ee...master
+[1.1.5]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/MechaDronesTweaks/v/1.1.5/
 [1.1.4]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/MechaDronesTweaks/v/1.1.4/
 [1.1.3]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/MechaDronesTweaks/v/1.1.3/
 [1.1.2]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/MechaDronesTweaks/v/1.1.2/

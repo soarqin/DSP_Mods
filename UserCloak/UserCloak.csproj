@@ -3,7 +3,7 @@
   <PropertyGroup>
     <BepInExPluginGuid>org.soardev.usercloak</BepInExPluginGuid>
     <Description>DSP MOD - UserCloak</Description>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <PackageId>UserCloak</PackageId>
     <RootNamespace>UserCloak</RootNamespace>
   </PropertyGroup>

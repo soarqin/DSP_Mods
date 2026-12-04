@@ -7,6 +7,8 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.4.10] - 2026-12-05
+
 ### Fixed
 
 - `Finish build immediately`: Fix construction not finishing when Weaver (or another mod that replaces the factory simulation tick) is installed.
@@ -549,6 +551,8 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.4.10] - 2026-12-05
+
 ### 修复
 
 - `建造秒完成`：修复安装 Weaver（或其他替换工厂模拟逻辑帧的 Mod）时建造无法秒完成的问题。
@@ -1084,6 +1088,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 </details>
 
+[2.4.10]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/CheatEnabler/v/2.4.10/
 [2.4.9]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/CheatEnabler/v/2.4.9/
 [2.4.8]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/CheatEnabler/v/2.4.8/
 [2.4.7]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/CheatEnabler/v/2.4.7/

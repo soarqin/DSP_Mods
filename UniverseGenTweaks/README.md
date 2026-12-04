@@ -5,7 +5,7 @@
 
 ***Universe Generation Tweak***
 
-* Config entries are placed on [UXAssist](https://dsp.thunderstore.io/package/soarqin/UXAssist/)'s config panel.
+* Requires [UXAssist](https://thunderstore.io/c/dyson-sphere-program/p/soarqin/UXAssist/) 1.6.0 or later. Settings are available in its config panel.
 * More options on universe generation
   * Can set maximum star count(128 by default, up to 1024) in config file.
     * Note: there is performance issue on galaxy view with large amount of stars.
@@ -26,7 +26,7 @@
 
 ***宇宙生成参数调节***
 
-* 设置选项在[UXAssist](https://dsp.thunderstore.io/package/soarqin/UXAssist/)的配置面板上
+* 需要 [UXAssist](https://thunderstore.io/c/dyson-sphere-program/p/soarqin/UXAssist/) 1.6.0 或更高版本。设置选项位于 UXAssist 的配置面板。
 * 生成宇宙时提供更多选项
   +可以在配置文件中设置最大恒星数(默认128, 最多1024)
   * 注意: 大量恒星会导致宇宙视图出现性能问题

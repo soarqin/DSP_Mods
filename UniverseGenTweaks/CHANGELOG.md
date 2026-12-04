@@ -7,14 +7,16 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.2.12] - 2026-12-05
+
 ### Fixed
 
 - Keep `Vegetation Destruction` and `Environmental Hazards` clear of the extra galaxy generation sliders.
 - Restore the native warnings for `Environmental Hazards` and high Dark Fog difficulty during galaxy creation with Epic difficulty support active.
 
-### Other
+### Changed
 
-- Update integration with UXAssist for universe generation settings.
+- Require UXAssist 1.6.0 or later to load.
 
 ## [1.2.11] - 2025-10-20
 
@@ -139,14 +141,16 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.2.12] - 2026-12-05
+
 ### 修复
 
 - 修复新建游戏时「植被破坏」和「环境危害」选项与额外的宇宙生成滑条重叠的问题。
 - 启用史诗难度功能后，新建游戏界面正常显示「环境危害」和高难度黑雾的原版提示。
 
-### 其他
+### 变更
 
-- 更新宇宙生成设置与 UXAssist 的集成。
+- 加载时需要 UXAssist 1.6.0 或更高版本。
 
 ## [1.2.11] - 2025-10-20
 
@@ -264,7 +268,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 </details>
 
-[Unreleased]: https://github.com/soarqin/DSP_Mods/compare/77f5803...master
+[1.2.12]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/UniverseGenTweaks/v/1.2.12/
 [1.2.11]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/UniverseGenTweaks/v/1.2.11/
 [1.2.10]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/UniverseGenTweaks/v/1.2.10/
 [1.2.9]: https://thunderstore.io/c/dyson-sphere-program/p/soarqin/UniverseGenTweaks/v/1.2.9/

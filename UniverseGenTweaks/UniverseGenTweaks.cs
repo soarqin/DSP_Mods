@@ -10,7 +10,7 @@ using UXAssist.Common.ModFeatures;
 namespace UniverseGenTweaks;
 
 [BepInPlugin(PluginInfo.PLUGIN_GUID, PluginInfo.PLUGIN_NAME, PluginInfo.PLUGIN_VERSION)]
-[BepInDependency(UXAssist.PluginInfo.PLUGIN_GUID)]
+[BepInDependency(UXAssist.PluginInfo.PLUGIN_GUID, "1.6.0")]
 [BepInDependency(DSPModSavePlugin.MODGUID)]
 [ModSaveSettings(LoadOrder = LoadOrder.Preload)]
 public class UniverseGenTweaks : BaseUnityPlugin, IModCanSave
