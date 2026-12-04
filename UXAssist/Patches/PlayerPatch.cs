@@ -29,6 +29,8 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
     public static ConfigEntry<double> UseSpeedUpMinimalEnergy   { get; set; } = null!;
     public static ConfigEntry<double> DFHiveFollowDistance      { get; set; } = null!;
     public static ConfigEntry<double> DFCarrierFollowDistance   { get; set; } = null!;
+    internal static ConfigEntry<bool> ShowCosmicMessagePicker { get; private set; } = null!;
+    internal static ConfigEntry<int> CosmicMessageFollowDistance { get; private set; } = null!;
 
     public static void Init()
     {
@@ -253,6 +255,8 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
         private const double StarApproachArrivalSpeed    = 300.0;
 
         private static bool _enabled;
+        private static CosmicMessageProto _cosmicMessageTarget;
+        private static CosmicMessageProto _cosmicMessageGuideTarget;
 
         private static int             _targetId;
         private static VectorLF3       _targetUniversePosition;
@@ -269,6 +273,21 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
 
 
         public static bool IsActive => _enabled;
+        internal static int CosmicMessageTargetId => _cosmicMessageTarget?.ID ?? 0;
+        internal static bool HasCosmicMessageGuide => _cosmicMessageGuideTarget != null;
+
+        internal static bool TryGetCosmicMessageGuide(out int id, out VectorLF3 position)
+        {
+            id = 0;
+            position = default;
+            var message = _cosmicMessageGuideTarget;
+            if (message == null || !GameMain.isRunning || DSPGame.IsMenuDemo || GameMain.mainPlayer?.navigation?.navigating != false)
+                return false;
+            var messages = GameMain.gameScenario?.doodadManager?.messages;
+            if (!CosmicMessageCruise.TryGetPosition(message, messages, out position, out _)) return false;
+            id = message.ID;
+            return true;
+        }
         internal static string ShortcutText => KeyBindings.GetKeyBindingText(_autoDriveKey);
 
         protected override void OnEnable()
@@ -314,6 +333,11 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
                 nameof(DFCarrierFollowDistance),
                 1000,
                 new ConfigDescription("Dark Fog Carrier follow distance (m)", new AcceptableValueRange<double>(100, 3000)));
+            ShowCosmicMessagePicker = config.Bind("Player", nameof(ShowCosmicMessagePicker), false,
+                "Show the cosmic message selector in the lower-right HUD");
+            CosmicMessageFollowDistance = config.Bind("Player", nameof(CosmicMessageFollowDistance), CosmicMessageCruise.DefaultFollowDistance,
+                new ConfigDescription("Cosmic message follow distance in metres",
+                    new AcceptableValueRange<int>(CosmicMessageCruise.MinFollowDistance, CosmicMessageCruise.MaxFollowDistance)));
         }
 
         public static void Init()
@@ -331,41 +355,117 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
                 StartAutoNavigation();
         }
 
-        private static void StartAutoNavigation()
+        internal static void CruiseToCosmicMessage(CosmicMessageProto message)
+        {
+            if (message == null) return;
+            if (!AutoCruiseEnabled.Value)
+            {
+                UIRealtimeTip.Popup(I18NKeys.CosmicMessageCruiseRequiresAutoCruise.Translate(), sound: false);
+                return;
+            }
+            if (GetHarmony() == null)
+            {
+                UIRealtimeTip.Popup(I18NKeys.AutoCruiseUnavailable.Translate(), sound: false);
+                return;
+            }
+            StartAutoNavigation(message);
+        }
+
+        private static void StartAutoNavigation(CosmicMessageProto message = null)
         {
             if (DSPGame.IsMenuDemo || !GameMain.isRunning)
                 return;
 
             var player = GameMain.mainPlayer;
-            if (player == null || player.navigation.navigating)
+            if (player?.navigation == null)
                 return;
-
-            // Without this check the next tick would immediately fail to resolve a target and stop
-            // again, producing a "started" and a "stopped" popup back to back.
-            if (!HasNavigationTarget())
+            if (player.navigation.navigating)
             {
-                UIRealtimeTip.Popup(I18NKeys.AutoCruiseNoTarget.Translate(), sound: false);
+                if (message != null)
+                    UIRealtimeTip.Popup(I18NKeys.CosmicMessageCruiseNativeNavigation.Translate(), sound: false);
                 return;
             }
 
-            _enabled = true;
+            // A retained guide can resume via the shortcut without displacing a native navigation target.
+            if (message == null && _cosmicMessageGuideTarget != null && !HasNavigationTarget())
+                message = _cosmicMessageGuideTarget;
+
+            // Resolve before starting so an unavailable destination cannot replace a valid active route.
+            if (message == null)
+            {
+                if (!HasNavigationTarget())
+                {
+                    UIRealtimeTip.Popup(I18NKeys.AutoCruiseNoTarget.Translate(), sound: false);
+                    return;
+                }
+            }
+            else
+            {
+                if (player.mecha.thrusterLevel < 2)
+                {
+                    UIRealtimeTip.Popup(I18NKeys.CosmicMessageCruiseNeedsSailing.Translate(), sound: false);
+                    return;
+                }
+                if (!TryResolveCosmicMessageTarget(message, out var target))
+                {
+                    UIRealtimeTip.Popup(I18NKeys.AutoCruiseNoTarget.Translate(), sound: false);
+                    return;
+                }
+                if (!player.warping && CosmicMessageCruise.IsWithinArrivalRadius(player.uPosition, target.Position, target.ArrivalRadius)
+                    && (!player.sailing || CosmicMessageCruise.IsSettled(player.uVelocity, target.Velocity)))
+                {
+                    ArriveAtCosmicMessage(message.ID, (player.uPosition - target.Position).magnitude);
+                    return;
+                }
+            }
+
             ResetTargetState();
-            UIRealtimeTip.Popup(I18NKeys.AutoCruiseStarted.Translate(), sound: false);
+            _cosmicMessageTarget = message;
+            _cosmicMessageGuideTarget = message;
+            _enabled = true;
+            UIRealtimeTip.Popup(message == null ? I18NKeys.AutoCruiseStarted.Translate()
+                : string.Format(I18NKeys.CosmicMessageCruiseStarted.Translate(), message.ID), sound: false);
+            if (message != null)
+                UXAssist.Logger.LogInfo($"Auto-cruise: cosmic message #{message.ID} selected; follow distance {CosmicMessageFollowDistance.Value} m.");
             global::UXAssist.Functions.UIFunctions.UpdateToggleAutoCruiseCheckButtonVisiblility();
         }
 
-        private static void StopAutoNavigation(bool showTip = true)
+        private static void ArriveAtCosmicMessage(int id, double distance)
+        {
+            StopAutoNavigation(false);
+            UIRealtimeTip.Popup(string.Format(I18NKeys.CosmicMessageCruiseArrived.Translate(), id, distance), sound: false);
+            UXAssist.Logger.LogInfo($"Auto-cruise: arrived near cosmic message #{id} at {distance:F2} m.");
+        }
+
+        private static bool TrySettleAtCosmicMessage(PlayerController controller)
+        {
+            var player = controller.player;
+            var sail = controller.actionSail;
+            var correction = CosmicMessageCruise.GetArrivalCorrection(player.uVelocity, _targetUniverseVelocity, SailBrakeRatePerTick);
+            sail.UseSailEnergy(ref correction, 1.5);
+            player.uVelocity += correction;
+            UpdateSailVisualVelocity(player, sail, player.uVelocity);
+            return CosmicMessageCruise.IsSettled(player.uVelocity, _targetUniverseVelocity);
+        }
+
+        private static void StopAutoNavigation(bool showTip = true, bool keepCosmicGuide = false)
         {
             bool wasEnabled = _enabled;
             _enabled = false;
-            ResetTargetState();
+            ResetTargetState(keepCosmicGuide);
             if (wasEnabled && showTip && !DSPGame.IsMenuDemo && GameMain.isRunning)
-                UIRealtimeTip.Popup(I18NKeys.AutoCruiseStopped.Translate(), sound: false);
+            {
+                UIRealtimeTip.Popup((keepCosmicGuide ? I18NKeys.CosmicMessageCruiseManual : I18NKeys.AutoCruiseStopped).Translate(), sound: false);
+                if (keepCosmicGuide)
+                    UXAssist.Logger.LogInfo($"Auto-cruise: manual input stopped cosmic-message cruise #{_cosmicMessageGuideTarget?.ID}; guide retained.");
+            }
             global::UXAssist.Functions.UIFunctions.UpdateToggleAutoCruiseCheckButtonVisiblility();
         }
 
-        private static void ResetTargetState()
+        private static void ResetTargetState(bool keepCosmicGuide = false)
         {
+            _cosmicMessageTarget          = null;
+            if (!keepCosmicGuide) _cosmicMessageGuideTarget = null;
             _targetId                    = 0;
             _wasSailing                  = false;
             _followModeLock              = false;
@@ -432,7 +532,7 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             if (global::UXAssist.Common.Utils.PlayerInputUtil.HasManualMovementInput())
             {
                 if (StopOnArrivalAndInput.Value)
-                    StopAutoNavigation();
+                    StopAutoNavigation(keepCosmicGuide: _cosmicMessageTarget != null);
                 return false;
             }
 
@@ -455,8 +555,23 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             return true;
         }
 
+        private static bool TryResolveCosmicMessageTarget(CosmicMessageProto message, out NavigationTarget target)
+        {
+            target = default;
+            var messages = GameMain.gameScenario?.doodadManager?.messages;
+            if (!CosmicMessageCruise.TryGetPosition(message, messages, out var position, out var velocity)) return false;
+
+            // Keep this identity disjoint from astro IDs: cosmic message #100 is not the birth star.
+            target = new NavigationTarget(-message.ID, ESpaceGuideType.CosmicMessage, position, velocity,
+                CosmicMessageFollowDistance?.Value ?? CosmicMessageCruise.DefaultFollowDistance);
+            return true;
+        }
+
         private static bool TryResolveNavigationTarget(Player player, out NavigationTarget target)
         {
+            if (_cosmicMessageTarget != null)
+                return TryResolveCosmicMessageTarget(_cosmicMessageTarget, out target);
+
             target = default;
             PlayerNavigation navigation = player.navigation;
             int indicatorAstroId = navigation.indicatorAstroId;
@@ -574,6 +689,25 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
                 UpdateSailVelocity(controller, currentDir, currentSpeed, targetDir, currentSpeed);
                 player.warpCommand = true;
                 VFAudio.Create("warp-begin", player.transform, Vector3.zero, true);
+                return;
+            }
+
+            if (_targetType == ESpaceGuideType.CosmicMessage)
+            {
+                // Brake and steer relative to the orbiting message after leaving warp.
+                VectorLF3 relativeVelocity = player.uVelocity - _targetUniverseVelocity;
+                double maxRelativeSpeed = Math.Max(0.0, mecha.maxSailSpeed - _targetUniverseVelocity.magnitude);
+                double speedLimit = CosmicMessageCruise.GetApproachSpeedLimit(maxRelativeSpeed, distance, _targetArriveThresholdRadius, SailBrakeSecondsPerSpeed);
+                if (distance <= 400.0 && _targetArriveThresholdRadius < 130.0 && GameMain.localPlanet == null
+                    && VectorLF3.Dot(targetDir, preliminaryDir) > 0.9999
+                    && CosmicMessageCruise.TryGetMoonBypassDirection(CosmicMessageTargetId, GameMain.gameScenario?.doodadManager?.messages,
+                        player.uPosition, _targetArriveThresholdRadius, out var bypassDir))
+                {
+                    targetDir = bypassDir;
+                    speedLimit = Math.Min(speedLimit, CosmicMessageCruise.MoonBypassSpeed);
+                }
+                UpdateSailVelocity(controller, SafeNorm(relativeVelocity, targetDir), relativeVelocity.magnitude,
+                    targetDir, speedLimit, referenceVelocity: _targetUniverseVelocity);
                 return;
             }
 
@@ -951,7 +1085,8 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             double           currentSpeed,
             VectorLF3        targetDir,
             double           targetSpeed,
-            double           warpControlLimit = 1.0)
+            double           warpControlLimit = 1.0,
+            VectorLF3        referenceVelocity = default)
         {
             PlayerMove_Sail sail         = controller.actionSail;
             Player          player       = controller.player;
@@ -1004,8 +1139,8 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             }
 
             sail.input_aff_1 = 1.0;
-            player.uVelocity = newVelocity;
-            UpdateSailVisualVelocity(player, sail, newVelocity);
+            player.uVelocity = newVelocity + referenceVelocity;
+            UpdateSailVisualVelocity(player, sail, player.uVelocity);
         }
 
         [HarmonyPatch(typeof(PlayerController), "UpdateRotation")]
@@ -1182,7 +1317,7 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
         [HarmonyPatch(typeof(PlanetModelingManager), nameof(PlanetModelingManager.ModelingPlanetCoroutine)), HarmonyPostfix]
         private static void ModelingPlanetCoroutinePostfix()
         {
-            if (!_enabled || _modelingExtraSteps)
+            if (!_enabled || _modelingExtraSteps || _cosmicMessageTarget != null)
                 return;
             _modelingExtraSteps = true;
             try
@@ -1246,6 +1381,9 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             }
         }
 
+        [HarmonyPatch(typeof(GameCamera), nameof(GameCamera.FrameLogic)), HarmonyPostfix]
+        private static void GameCamera_FrameLogic_Postfix() => global::UXAssist.Functions.UI.CosmicMessageRouteLine.Refresh();
+
         [HarmonyPatch(typeof(PlayerMove_Sail), nameof(PlayerMove_Sail.GameTick)), HarmonyPostfix]
         // ReSharper disable once InconsistentNaming
         private static void PlayerMoveSailPostfix(PlayerMove_Sail __instance)
@@ -1276,6 +1414,17 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
                         if (player.warping)
                             player.warpCommand = false;
                         StopAutoNavigation();
+                        return;
+                    }
+                    SailToTarget(controller, distance);
+                    break;
+                case ESpaceGuideType.CosmicMessage:
+                    if (distance <= _targetArriveThresholdRadius)
+                    {
+                        if (player.warping)
+                            player.warpCommand = false;
+                        else if (TrySettleAtCosmicMessage(controller))
+                            ArriveAtCosmicMessage(CosmicMessageTargetId, distance);
                         return;
                     }
                     SailToTarget(controller, distance);

@@ -22,11 +22,13 @@ public static class UIFunctions
 
     public static void Uninit()
     {
+        AutoCruiseUI.Uninit();
         MilkyWayUI.Uninit();
     }
 
     public static void OnInputUpdate()
     {
+        AutoCruiseUI.OnInputUpdate();
         MenuButtonUI.OnInputUpdate();
     }
 

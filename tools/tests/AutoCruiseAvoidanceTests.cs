@@ -1,7 +1,9 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
+using System.Runtime.Loader;
 
 // Checks the auto-cruise obstacle avoidance of a built UXAssist.dll without Unity. The avoidance math and
 // its inputs are private to PlayerPatch.AutoNavigation, so they are reached through reflection.
@@ -108,7 +110,24 @@ internal static class AutoCruiseAvoidanceTests
 
     private static int Main(string[] args)
     {
-        if (args.Length != 1) throw new ArgumentException("Usage: AutoCruiseAvoidanceTests <UXAssist.dll>");
+        try { return Run(args); }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return 1;
+        }
+    }
+
+    private static int Run(string[] args)
+    {
+        if (args.Length is not (1 or 4))
+            throw new ArgumentException("Usage: AutoCruiseAvoidanceTests <UXAssist.dll> [coordinates.json game-managed BepInEx.dll]");
+        if (args.Length == 4)
+            AssemblyLoadContext.Default.Resolving += (context, name) =>
+            {
+                var path = name.Name == "BepInEx" ? args[3] : Path.Combine(args[2], name.Name + ".dll");
+                return File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
+            };
         Assembly mod = Assembly.LoadFrom(args[0]);
         _navigation = mod.GetType("UXAssist.Patches.PlayerPatch+AutoNavigation", true);
         _obstacle = mod.GetType("UXAssist.Patches.PlayerPatch+Obstacle", true);
@@ -200,6 +219,8 @@ internal static class AutoCruiseAvoidanceTests
             Check(info != null && (info.FieldType == typeof(PlanetData) || info.FieldType == typeof(Queue<PlanetData>)),
                 $"PlanetModelingManager.{field} must exist in the game assembly.");
         }
+
+        if (args.Length == 4) CosmicMessageCruiseTests.Run(mod, args[1], Check);
 
         Console.WriteLine(_failures == 0
             ? $"Auto-cruise avoidance checks passed ({_checks} checks)."
