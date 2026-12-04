@@ -83,6 +83,8 @@ public static class GalaxySelectUIPatch
             TransformDeltaY(__instance.darkFogToggle.transform.parent, UniverseGenConstants.SliderRowSpacing * 4);
             TransformDeltaY(__instance.resourceMultiplierSlider.transform.parent, UniverseGenConstants.SliderRowSpacing * 4);
             TransformDeltaY(__instance.sandboxToggle.transform.parent, UniverseGenConstants.SliderRowSpacing * 4);
+            TransformDeltaY(__instance.damageEnvToggle.transform.parent, UniverseGenConstants.SliderRowSpacing * 4);
+            TransformDeltaY(__instance.envDamageToggle.transform.parent, UniverseGenConstants.SliderRowSpacing * 4);
             TransformDeltaY(__instance.propertyMultiplierText.transform, UniverseGenConstants.SliderRowSpacing * 4);
             TransformDeltaY(__instance.addrText.transform.parent, UniverseGenConstants.SliderRowSpacing * 4);
 

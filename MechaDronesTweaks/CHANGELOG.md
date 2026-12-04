@@ -10,6 +10,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - Fix `SkipStage1` so construction drones can skip the initial low-speed part of takeoff.
+- Show the adjusted construction drone speed in the Mecha and Technology Tree panels when using a fixed speed or a speed multiplier.
 
 ## [1.1.4] - 2024-02-18
 
@@ -63,6 +64,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### 修复
 
 - 修复 `SkipStage1`，让建设机能够跳过起飞时的低速阶段。
+- 启用固定速度或速度倍率后，机甲和科技树面板显示调整后的建设机速度。
 
 ## [1.1.4] - 2024-02-18
 

@@ -55,6 +55,7 @@
       * Supports foundation placement, Restore Terrain, blueprint foundations and burying Dark Fog Core Drillers
       * Soil gains still take effect, and insufficient soil does not leave a negative balance.
     * Reform the entire planet or revert all terrain reforms from the config panel
+      * Whole-planet reform follows the terrain tool's `Preserve Vegetation` setting.
     * Instant teleport (like that in Sandbox mode)
   * Dyson Sphere:
     * Skip bullet period
@@ -161,6 +162,7 @@ The item icon selects the output; no hotkey is needed.
       * 支持铺设地基、还原地形、蓝图地基和掩埋黑雾核心钻机
       * 沙土收益仍正常生效，沙土不足时不会扣成负数。
     * 可在配置面板铺满星球地基或还原全部地形
+      * 铺满星球地基时遵循环境改造工具的「保留植被」设置。
     * 快速传送(和沙盒模式一样)
   * 戴森球：
     * 跳过子弹阶段

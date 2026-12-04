@@ -77,6 +77,9 @@ public static class MechaDronesTweaks
     public static float SpeedMultiplier = 4f;
     public static float EnergyMultiplier = 0.1f;
 
+    // Harmony transpiler: UITechTreeRefreshDataValueText_Transpiler
+    // Target: ConstructionSystem.UpdateDrones, UIMechaWindow.UpdateProps, UITechTree.RefreshDataValueText
+    // Fallback: Return the original instructions when there is no read of constructionDroneSpeed.
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(ConstructionSystem), nameof(ConstructionSystem.UpdateDrones))]
     [HarmonyPatch(typeof(UIMechaWindow), nameof(UIMechaWindow.UpdateProps))]
@@ -85,23 +88,33 @@ public static class MechaDronesTweaks
         IEnumerable<CodeInstruction> instructions, ILGenerator generator)
     {
         var matcher = new CodeMatcher(instructions, generator);
+        var speedField = AccessTools.Field(typeof(GameHistoryData), nameof(GameHistoryData.constructionDroneSpeed));
         matcher.MatchForward(false,
-            new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(GameHistoryData), nameof(GameHistoryData.constructionDroneSpeed)))
+            new CodeMatch(ci => ci.LoadsField(speedField) || ci.LoadsField(speedField, byAddress: true))
         );
-        if (UseFixedSpeed)
+        if (matcher.IsInvalid)
+            return matcher.InstructionEnumeration();
+
+        LocalBuilder formattedSpeed = null;
+        matcher.Repeat(m =>
         {
-            matcher.Repeat(m => m.Advance(1).InsertAndAdvance(
-                new CodeInstruction(OpCodes.Pop),
-                new CodeInstruction(OpCodes.Ldc_R4, FixedSpeed)
-            ));
-        }
-        else
-        {
-            matcher.Repeat(m => m.Advance(1).InsertAndAdvance(
-                new CodeInstruction(OpCodes.Ldc_R4, SpeedMultiplier),
-                new CodeInstruction(OpCodes.Mul)
-            ));
-        }
+            var needsAddress = m.Opcode == OpCodes.Ldflda;
+            if (needsAddress)
+                m.Opcode = OpCodes.Ldfld;
+
+            m.Advance(1);
+            if (UseFixedSpeed)
+                m.InsertAndAdvance(new CodeInstruction(OpCodes.Pop), new CodeInstruction(OpCodes.Ldc_R4, FixedSpeed));
+            else
+                m.InsertAndAdvance(new CodeInstruction(OpCodes.Ldc_R4, SpeedMultiplier), new CodeInstruction(OpCodes.Mul));
+
+            if (needsAddress)
+            {
+                // The UI calls float.ToString on the field's address. Format a copy so upgrades stay intact.
+                formattedSpeed ??= generator.DeclareLocal(typeof(float));
+                m.InsertAndAdvance(new CodeInstruction(OpCodes.Stloc, formattedSpeed), new CodeInstruction(OpCodes.Ldloca, formattedSpeed));
+            }
+        });
         return matcher.InstructionEnumeration();
     }
 

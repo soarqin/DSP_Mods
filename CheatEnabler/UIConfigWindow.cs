@@ -194,7 +194,7 @@ public static class UIConfigWindow
             var reformTool = player.controller.actionBuild.reformTool;
             var factory = GameMain.localPlanet?.factory;
             if (factory == null) return;
-            GameMain.localPlanet.factory.PlanetReformAll(reformTool.brushType, reformTool.brushColor, reformTool.buryVeins);
+            factory.PlanetReformAll(reformTool.brushType, reformTool.brushColor, reformTool.buryVeins, reformTool.keepVeges);
         });
         y += 36f;
         wnd.AddButton(x, y, 200f, tab3, "Revert planet terrain", 16, "button-reform-revert-all", () =>

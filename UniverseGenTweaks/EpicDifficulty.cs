@@ -7,6 +7,7 @@ using UnityEngine.UI;
 using UXAssist.Common;
 using UXAssist.Common.GameConstants;
 using UXAssist.Common.ModFeatures;
+using UXAssist.Common.Patching;
 
 namespace UniverseGenTweaks;
 
@@ -90,7 +91,7 @@ public static class EpicDifficulty
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(UIGalaxySelect), nameof(UIGalaxySelect.OnResourceMultiplierValueChange))]
-    private static bool UIGalaxySelect_OnResourceMultiplierValueChange_Prefix(UIGalaxySelect __instance, float val)
+    private static bool UIGalaxySelect_OnResourceMultiplierValueChange_Prefix(UIGalaxySelect __instance)
     {
         var value = __instance.resourceMultiplierSlider.value;
         __instance.gameDesc.resourceMultiplier = value switch
@@ -112,44 +113,50 @@ public static class EpicDifficulty
         return false;
     }
 
-    [HarmonyPrefix]
+    // Harmony transpiler: UIGalaxySelect_UpdateParametersUIDisplay_Transpiler
+    // Target: UIGalaxySelect.UpdateParametersUIDisplay
+    // Fallback: TranspilerGuard returns the original instructions if there is no slider setter.
+    [HarmonyTranspiler]
     [HarmonyPatch(typeof(UIGalaxySelect), nameof(UIGalaxySelect.UpdateParametersUIDisplay))]
-    private static bool UIGalaxySelect_UpdateParametersUIDisplay_Prefix(UIGalaxySelect __instance)
+    private static IEnumerable<CodeInstruction> UIGalaxySelect_UpdateParametersUIDisplay_Transpiler(IEnumerable<CodeInstruction> instructions)
     {
-        var resourceMultiplier = __instance.gameDesc.resourceMultiplier;
-        var text = "";
-        __instance.resourceMultiplierSlider.value = resourceMultiplier switch
-        {
-            < 0.09f => 0f,
-            < 0.11f => 1f,
-            < 0.31f => 2f,
-            < 0.51f => 3f,
-            < 0.81f => 4f,
-            < 1.01f => 5f,
-            < 1.51f => 6f,
-            < 2.01f => 7f,
-            < 3.01f => 8f,
-            < 5.01f => 9f,
-            < 8.01f => 10f,
-            _ => 11f
-        };
-        text = resourceMultiplier switch
-        {
-            < 100f and > 0.1f => resourceMultiplier + "x",
-            >= 100f => Localization.Unlimited.Translate(),
-            < 0.09f => Localization.Micro.Translate(),
-            < 0.11f => Localization.Scarce.Translate(),
-            _ => text
-        };
-        __instance.resourceMultiplierText.text = text;
-        __instance.propertyMultiplierText.text = Localization.PropertyMultiplier.Translate() + " " + __instance.gameDesc.propertyMultiplier.ToString("P0");
-        __instance.addrText.text = __instance.gameDesc.clusterString;
-        var showDifficultTip = resourceMultiplier < 0.11f && !__instance.gameDesc.isSandboxMode;
-        __instance.difficultTipGroup.SetActive(showDifficultTip);
-        if (!showDifficultTip) return false;
-        __instance.difficultTipGroup.transform.Find("difficult-tip-text").GetComponent<Text>().text = (resourceMultiplier < 0.09f ? Localization.EpicDifficultyLabel : Localization.VeryHard).Translate();
+        var sliderField = AccessTools.Field(typeof(UIGalaxySelect), nameof(UIGalaxySelect.resourceMultiplierSlider));
+        var sliderSetter = AccessTools.PropertySetter(typeof(Slider), nameof(Slider.value));
+        var setEpicSliderValue = AccessTools.Method(typeof(EpicDifficulty), nameof(SetEpicSliderValue));
+        var matcher = new CodeMatcher(instructions)
+            .MatchForward(false,
+                new CodeMatch(OpCodes.Ldfld, sliderField),
+                new CodeMatch(ci => ci.opcode == OpCodes.Ldc_R4),
+                new CodeMatch(ci => ci.Calls(sliderSetter)));
+        if (matcher.IsInvalid)
+            return matcher.Finish(instructions, UniverseGenTweaks.Logger, nameof(UIGalaxySelect_UpdateParametersUIDisplay_Transpiler));
 
-        return false;
+        matcher.Repeat(m =>
+        {
+            m.Advance(2).SetAndAdvance(OpCodes.Ldarg_0, null)
+                .InsertAndAdvance(new CodeInstruction(OpCodes.Call, setEpicSliderValue));
+        });
+        return matcher.InstructionEnumeration();
+    }
+
+    private const float EpicResourceThreshold = 0.09f;
+
+    private static void SetEpicSliderValue(Slider slider, float vanillaValue, UIGalaxySelect window)
+    {
+        // Refreshing the display must not apply the slider's value back to the game settings.
+        slider.SetValueWithoutNotify(window.gameDesc.resourceMultiplier < EpicResourceThreshold ? 0f : vanillaValue + 1f);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UIGalaxySelect), nameof(UIGalaxySelect.UpdateParametersUIDisplay))]
+    private static void UIGalaxySelect_UpdateParametersUIDisplay_Postfix(UIGalaxySelect __instance)
+    {
+        var epic = __instance.gameDesc.resourceMultiplier < EpicResourceThreshold;
+        if (epic)
+            __instance.resourceMultiplierText.text = Localization.Micro.Translate();
+        if (__instance.difficultTipGroup.activeSelf)
+            __instance.difficultTipGroup.transform.Find("difficult-tip-text").GetComponent<Text>().text =
+                (epic ? Localization.EpicDifficultyLabel : Localization.VeryHard).Translate();
     }
 
     [HarmonyTranspiler]

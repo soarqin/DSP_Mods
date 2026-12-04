@@ -7,6 +7,11 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep `Vegetation Destruction` and `Environmental Hazards` clear of the extra galaxy generation sliders.
+- Restore the native warnings for `Environmental Hazards` and high Dark Fog difficulty during galaxy creation with Epic difficulty support active.
+
 ### Other
 
 - Update integration with UXAssist for universe generation settings.
@@ -133,6 +138,11 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 本更新日志采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
 ## [Unreleased]
+
+### 修复
+
+- 修复新建游戏时「植被破坏」和「环境危害」选项与额外的宇宙生成滑条重叠的问题。
+- 启用史诗难度功能后，新建游戏界面正常显示「环境危害」和高难度黑雾的原版提示。
 
 ### 其他
 

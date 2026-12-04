@@ -5,6 +5,7 @@ using HarmonyLib;
 using UnityEngine;
 using UXAssist.Common.GameConstants;
 using UXAssist.Common.ModFeatures;
+using UXAssist.Common.Patching;
 
 namespace UniverseGenTweaks;
 
@@ -178,35 +179,33 @@ public static class GalaxyGenSettingsPatch
         }
         // Harmony transpiler: UIVirtualStarmap__OnLateUpdate_Transpiler
         // Target: UIVirtualStarmap._OnLateUpdate
-        // Fallback: None — patch will fail loudly if the target method body changes.
+        // Fallback: TranspilerGuard returns the original instructions if the name visibility call is not found.
         [HarmonyTranspiler]
         [HarmonyPatch(typeof(UIVirtualStarmap), nameof(UIVirtualStarmap._OnLateUpdate))]
         private static IEnumerable<CodeInstruction> UIVirtualStarmap__OnLateUpdate_Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
         {
             var matcher = new CodeMatcher(instructions, generator);
-            var local1 = generator.DeclareLocal(typeof(UIVirtualStarmap.StarNode));
             matcher.MatchForward(false,
                 new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(UIVirtualStarmap.StarNode), nameof(UIVirtualStarmap.StarNode.nameText))),
                 new CodeMatch(OpCodes.Callvirt, AccessTools.PropertyGetter(typeof(UnityEngine.Component), nameof(UnityEngine.Component.gameObject))),
                 new CodeMatch(ci => ci.IsLdloc()),
-                new CodeMatch(OpCodes.Callvirt, AccessTools.PropertyGetter(typeof(GameObject), nameof(GameObject.SetActive)))
-            ).InsertAndAdvance(
-                new CodeInstruction(OpCodes.Dup),
-                new CodeInstruction(OpCodes.Stloc, local1)
-            ).Advance(3).Insert(
-                new CodeInstruction(OpCodes.Ldloc, local1),
-                Transpilers.EmitDelegate(bool (UIVirtualStarmap.StarNode starNode) =>
-                {
-                    return starNode?.starData?.type switch
-                    {
-                        EStarType.NeutronStar or EStarType.BlackHole => true,
-                        _ => false,
-                    };
-                }),
-                new CodeInstruction(OpCodes.Or)
+                new CodeMatch(OpCodes.Callvirt, AccessTools.Method(typeof(GameObject), nameof(GameObject.SetActive)))
             );
+            if (matcher.IsInvalid)
+                return matcher.Finish(instructions, UniverseGenTweaks.Logger, nameof(UIVirtualStarmap__OnLateUpdate_Transpiler));
+
+            matcher.SetAndAdvance(OpCodes.Nop, null)
+                .SetAndAdvance(OpCodes.Nop, null)
+                .Advance(1)
+                .Set(OpCodes.Call, AccessTools.Method(typeof(PermanentPatch), nameof(SetStarNameVisibility)));
             return matcher.InstructionEnumeration();
         }
+
+        private static void SetStarNameVisibility(UIVirtualStarmap.StarNode node, bool visible)
+        {
+            node.nameText.gameObject.SetActive(visible || node.starData?.type is EStarType.NeutronStar or EStarType.BlackHole);
+        }
+
         // Harmony transpiler: UIGalaxySelect_UpdateUIDisplay_Transpiler
         // Target: UIGalaxySelect.UpdateUIDisplay
         // Fallback: None — patch will fail loudly if the target method body changes.

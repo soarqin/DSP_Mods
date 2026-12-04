@@ -30,8 +30,6 @@ public static class Localization
     public const string BirthPlanetIsSolidFlatNoWaterAtAll = "Birth planet is solid flat (no water at all)";
     public const string BirthStarHasHighLuminosity = "Birth star has high luminosity";
     public const string PropertyMultiplier = "Property multiplier";
-    public const string Unlimited = "Unlimited";
-    public const string Scarce = "Scarce";
     public const string AggressivenessNormal = "Normal";
     public const string AggressivenessSittingDuck = "Sitting Duck";
     public const string AggressivenessNegative = "Negative";
@@ -68,8 +66,6 @@ public static class Localization
         I18N.Add(BirthPlanetIsSolidFlatNoWaterAtAll, "Birth planet is solid flat (no water at all)", "母星是纯平的（没有水）");
         I18N.Add(BirthStarHasHighLuminosity, "Birth star has high luminosity", "母星系恒星高亮");
         I18N.Add(PropertyMultiplier, "Property multiplier", "元数据生成倍率");
-        I18N.Add(Unlimited, "Unlimited", "无限");
-        I18N.Add(Scarce, "Scarce", "极少");
         I18N.Add(AggressivenessNormal, "Normal", "正常");
         I18N.Add(AggressivenessSittingDuck, "Sitting Duck", "活靶子");
         I18N.Add(AggressivenessNegative, "Negative", "消极");

@@ -10,6 +10,8 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - `Finish build immediately`: Fix construction not finishing when Weaver (or another mod that replaces the factory simulation tick) is installed.
+- `Reform entire planet` works on DSP 0.10.35.29642 and follows the terrain tool's `Preserve Vegetation` setting.
+- Restore foundation placement when `Terraform without enough soil piles` is enabled and there are too few foundations for the brush or a Dark Fog Core Driller.
 
 ## [2.4.9] - 2026-11-27
 
@@ -550,6 +552,8 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### 修复
 
 - `建造秒完成`：修复安装 Weaver（或其他替换工厂模拟逻辑帧的 Mod）时建造无法秒完成的问题。
+- 「铺满星球地基」可在 DSP 0.10.35.29642 中使用，并遵循环境改造工具的「保留植被」设置。
+- 修复启用「沙土不够时依然可以整改地形」后，地基数量不足以覆盖笔刷范围或填补黑雾地核钻井时仍无法铺设的问题。
 
 ## [2.4.9] - 2026-11-27
 

@@ -117,12 +117,16 @@ public class UserCloak : BaseUnityPlugin
                 AccountData.me.platform = ESalePlatform.Steam;
                 AccountData.me.userId = 0x0110000100000001UL | (uint)_fakeUserId.Value;
                 AccountData.me.detail.userName = _fakeUsername.Value;
-                PARTNER.logined = true;
-                return false;
+                break;
             case 2:
-                return false;
+                AccountData.me = AccountData.NULL;
+                break;
+            default:
+                return true;
         }
-        return true;
+        // Preload waits for login completion even when Steamworks is disabled.
+        PARTNER.logined = true;
+        return false;
     }
 
     [HarmonyPrefix]
