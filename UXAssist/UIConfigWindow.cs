@@ -685,6 +685,8 @@ public static class UIConfigWindow
         wnd.AddCheckBox(x, y, tab4, PlayerPatch.ShortcutKeysForStarsNameEnabled, I18NKeys.ShortcutKeysForShowingStarsName);
         y += 36f;
         wnd.AddCheckBox(x, y, tab4, PlayerPatch.ShowCosmicMessagePicker, I18NKeys.ShowCosmicMessagePicker);
+        y += 36f;
+        wnd.AddCheckBox(x, y, tab4, PlayerPatch.ShowDoodadPicker, I18NKeys.ShowDoodadPicker);
 
         {
             y += 36f;

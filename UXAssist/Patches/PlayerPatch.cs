@@ -30,6 +30,7 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
     public static ConfigEntry<double> DFHiveFollowDistance      { get; set; } = null!;
     public static ConfigEntry<double> DFCarrierFollowDistance   { get; set; } = null!;
     internal static ConfigEntry<bool> ShowCosmicMessagePicker { get; private set; } = null!;
+    internal static ConfigEntry<bool> ShowDoodadPicker { get; private set; } = null!;
     internal static ConfigEntry<int> CosmicMessageFollowDistance { get; private set; } = null!;
 
     public static void Init()
@@ -257,6 +258,8 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
         private static bool _enabled;
         private static CosmicMessageProto _cosmicMessageTarget;
         private static CosmicMessageProto _cosmicMessageGuideTarget;
+        private static DoodadData          _doodadTarget;
+        private static DoodadData          _doodadGuideTarget;
 
         private static int             _targetId;
         private static VectorLF3       _targetUniversePosition;
@@ -274,7 +277,10 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
 
         public static bool IsActive => _enabled;
         internal static int CosmicMessageTargetId => _cosmicMessageTarget?.ID ?? 0;
+        internal static int DoodadTargetId => _doodadTarget?.doodadId ?? 0;
         internal static bool HasCosmicMessageGuide => _cosmicMessageGuideTarget != null;
+        internal static bool HasDoodadGuide => _doodadGuideTarget != null;
+        internal static DoodadData DoodadGuide => _doodadGuideTarget;
 
         internal static bool TryGetCosmicMessageGuide(out int id, out VectorLF3 position)
         {
@@ -286,6 +292,17 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             var messages = GameMain.gameScenario?.doodadManager?.messages;
             if (!CosmicMessageCruise.TryGetPosition(message, messages, out position, out _)) return false;
             id = message.ID;
+            return true;
+        }
+        internal static bool TryGetDoodadGuide(out int id, out VectorLF3 position)
+        {
+            id = 0;
+            position = default;
+            var doodad = _doodadGuideTarget;
+            if (doodad == null || !GameMain.isRunning || DSPGame.IsMenuDemo || GameMain.mainPlayer?.navigation?.navigating != false)
+                return false;
+            if (!DoodadCruise.TryGetPosition(doodad, out position, out _)) return false;
+            id = doodad.doodadId;
             return true;
         }
         internal static string ShortcutText => KeyBindings.GetKeyBindingText(_autoDriveKey);
@@ -335,6 +352,8 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
                 new ConfigDescription("Dark Fog Carrier follow distance (m)", new AcceptableValueRange<double>(100, 3000)));
             ShowCosmicMessagePicker = config.Bind("Player", nameof(ShowCosmicMessagePicker), false,
                 "Show the cosmic message selector in the lower-right HUD");
+            ShowDoodadPicker = config.Bind("Player", nameof(ShowDoodadPicker), false,
+                "Show the nearest-doodad selector in the lower-right HUD");
             CosmicMessageFollowDistance = config.Bind("Player", nameof(CosmicMessageFollowDistance), CosmicMessageCruise.DefaultFollowDistance,
                 new ConfigDescription("Cosmic message follow distance in metres",
                     new AcceptableValueRange<int>(CosmicMessageCruise.MinFollowDistance, CosmicMessageCruise.MaxFollowDistance)));
@@ -371,7 +390,23 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             StartAutoNavigation(message);
         }
 
-        private static void StartAutoNavigation(CosmicMessageProto message = null)
+        internal static void CruiseToDoodad(DoodadData doodad)
+        {
+            if (doodad == null) return;
+            if (!AutoCruiseEnabled.Value)
+            {
+                UIRealtimeTip.Popup(I18NKeys.DoodadCruiseRequiresAutoCruise.Translate(), sound: false);
+                return;
+            }
+            if (GetHarmony() == null)
+            {
+                UIRealtimeTip.Popup(I18NKeys.AutoCruiseUnavailable.Translate(), sound: false);
+                return;
+            }
+            StartAutoNavigation(doodad: doodad);
+        }
+
+        private static void StartAutoNavigation(CosmicMessageProto message = null, DoodadData doodad = null)
         {
             if (DSPGame.IsMenuDemo || !GameMain.isRunning)
                 return;
@@ -387,11 +422,13 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             }
 
             // A retained guide can resume via the shortcut without displacing a native navigation target.
-            if (message == null && _cosmicMessageGuideTarget != null && !HasNavigationTarget())
+            if (message == null && doodad == null && _cosmicMessageGuideTarget != null && !HasNavigationTarget())
                 message = _cosmicMessageGuideTarget;
+            if (message == null && doodad == null && _doodadGuideTarget != null && !HasNavigationTarget())
+                doodad = _doodadGuideTarget;
 
             // Resolve before starting so an unavailable destination cannot replace a valid active route.
-            if (message == null)
+            if (message == null && doodad == null)
             {
                 if (!HasNavigationTarget())
                 {
@@ -403,10 +440,14 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             {
                 if (player.mecha.thrusterLevel < 2)
                 {
-                    UIRealtimeTip.Popup(I18NKeys.CosmicMessageCruiseNeedsSailing.Translate(), sound: false);
+                    var needsSailing = doodad != null ? I18NKeys.DoodadCruiseNeedsSailing : I18NKeys.CosmicMessageCruiseNeedsSailing;
+                    UIRealtimeTip.Popup(needsSailing.Translate(), sound: false);
                     return;
                 }
-                if (!TryResolveCosmicMessageTarget(message, out var target))
+                bool resolved = doodad != null
+                    ? TryResolveDoodadTarget(doodad, out var target)
+                    : TryResolveCosmicMessageTarget(message, out target);
+                if (!resolved)
                 {
                     UIRealtimeTip.Popup(I18NKeys.AutoCruiseNoTarget.Translate(), sound: false);
                     return;
@@ -414,7 +455,8 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
                 if (!player.warping && CosmicMessageCruise.IsWithinArrivalRadius(player.uPosition, target.Position, target.ArrivalRadius)
                     && (!player.sailing || CosmicMessageCruise.IsSettled(player.uVelocity, target.Velocity)))
                 {
-                    ArriveAtCosmicMessage(message.ID, (player.uPosition - target.Position).magnitude);
+                    if (doodad != null) ArriveAtDoodad(doodad.doodadId, (player.uPosition - target.Position).magnitude);
+                    else ArriveAtCosmicMessage(message.ID, (player.uPosition - target.Position).magnitude);
                     return;
                 }
             }
@@ -422,10 +464,20 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             ResetTargetState();
             _cosmicMessageTarget = message;
             _cosmicMessageGuideTarget = message;
+            _doodadTarget = doodad;
+            _doodadGuideTarget = doodad;
             _enabled = true;
-            UIRealtimeTip.Popup(message == null ? I18NKeys.AutoCruiseStarted.Translate()
-                : string.Format(I18NKeys.CosmicMessageCruiseStarted.Translate(), message.ID), sound: false);
-            if (message != null)
+            string startTip;
+            if (doodad != null)
+                startTip = string.Format(I18NKeys.DoodadCruiseStarted.Translate(), DoodadCruise.FormatTitle(doodad));
+            else if (message != null)
+                startTip = string.Format(I18NKeys.CosmicMessageCruiseStarted.Translate(), message.ID);
+            else
+                startTip = I18NKeys.AutoCruiseStarted.Translate();
+            UIRealtimeTip.Popup(startTip, sound: false);
+            if (doodad != null)
+                UXAssist.Logger.LogInfo($"Auto-cruise: doodad {DoodadCruise.FormatTitle(doodad)} selected; follow distance {CosmicMessageFollowDistance.Value} m.");
+            else if (message != null)
                 UXAssist.Logger.LogInfo($"Auto-cruise: cosmic message #{message.ID} selected; follow distance {CosmicMessageFollowDistance.Value} m.");
             global::UXAssist.Functions.UIFunctions.UpdateToggleAutoCruiseCheckButtonVisiblility();
         }
@@ -435,6 +487,13 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             StopAutoNavigation(false);
             UIRealtimeTip.Popup(string.Format(I18NKeys.CosmicMessageCruiseArrived.Translate(), id, distance), sound: false);
             UXAssist.Logger.LogInfo($"Auto-cruise: arrived near cosmic message #{id} at {distance:F2} m.");
+        }
+
+        private static void ArriveAtDoodad(int id, double distance)
+        {
+            StopAutoNavigation(false);
+            UIRealtimeTip.Popup(string.Format(I18NKeys.DoodadCruiseArrived.Translate(), "#" + id), sound: false);
+            UXAssist.Logger.LogInfo($"Auto-cruise: arrived near doodad #{id} at {distance:F2} m.");
         }
 
         private static bool TrySettleAtCosmicMessage(PlayerController controller)
@@ -457,7 +516,9 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             {
                 UIRealtimeTip.Popup((keepCosmicGuide ? I18NKeys.CosmicMessageCruiseManual : I18NKeys.AutoCruiseStopped).Translate(), sound: false);
                 if (keepCosmicGuide)
-                    UXAssist.Logger.LogInfo($"Auto-cruise: manual input stopped cosmic-message cruise #{_cosmicMessageGuideTarget?.ID}; guide retained.");
+                    UXAssist.Logger.LogInfo(_cosmicMessageGuideTarget != null
+                        ? $"Auto-cruise: manual input stopped cosmic-message cruise #{_cosmicMessageGuideTarget.ID}; guide retained."
+                        : $"Auto-cruise: manual input stopped doodad cruise #{_doodadGuideTarget?.doodadId}; guide retained.");
             }
             global::UXAssist.Functions.UIFunctions.UpdateToggleAutoCruiseCheckButtonVisiblility();
         }
@@ -465,7 +526,12 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
         private static void ResetTargetState(bool keepCosmicGuide = false)
         {
             _cosmicMessageTarget          = null;
-            if (!keepCosmicGuide) _cosmicMessageGuideTarget = null;
+            _doodadTarget                 = null;
+            if (!keepCosmicGuide)
+            {
+                _cosmicMessageGuideTarget = null;
+                _doodadGuideTarget        = null;
+            }
             _targetId                    = 0;
             _wasSailing                  = false;
             _followModeLock              = false;
@@ -532,7 +598,7 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             if (global::UXAssist.Common.Utils.PlayerInputUtil.HasManualMovementInput())
             {
                 if (StopOnArrivalAndInput.Value)
-                    StopAutoNavigation(keepCosmicGuide: _cosmicMessageTarget != null);
+                    StopAutoNavigation(keepCosmicGuide: _cosmicMessageTarget != null || _doodadTarget != null);
                 return false;
             }
 
@@ -567,8 +633,20 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             return true;
         }
 
+        private static bool TryResolveDoodadTarget(DoodadData doodad, out NavigationTarget target)
+        {
+            target = default;
+            if (!DoodadCruise.TryGetPosition(doodad, out var position, out var velocity)) return false;
+            // Keep the identity disjoint from astro IDs and from negative cosmic-message IDs.
+            target = new NavigationTarget(-1000000 - doodad.doodadId, ESpaceGuideType.Doodad, position, velocity,
+                CosmicMessageFollowDistance?.Value ?? CosmicMessageCruise.DefaultFollowDistance);
+            return true;
+        }
+
         private static bool TryResolveNavigationTarget(Player player, out NavigationTarget target)
         {
+            if (_doodadTarget != null)
+                return TryResolveDoodadTarget(_doodadTarget, out target);
             if (_cosmicMessageTarget != null)
                 return TryResolveCosmicMessageTarget(_cosmicMessageTarget, out target);
 
@@ -1297,90 +1375,6 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
             }
         }
 
-        // Entering a star system, the game builds the planet models of the whole system one planet after another at a
-        // fixed two terrain chunks per frame (PlanetModelingManager.ModelingPlanetMain), about 70 frames a planet, and
-        // GameData.DetermineLocalPlanet registers no planet of the system as local, so landing is impossible, until
-        // all of them are built. At a low frame rate that takes tens of seconds while auto-cruise arrives a few
-        // seconds after entering the system, so the target planet is still invisible when the mecha reaches it.
-        // While auto-cruise runs, build the target planet first and keep building within a per-frame time budget.
-        private const double PlanetModelingFrameBudgetMs = 8.0;
-        private static bool _modelingExtraSteps;
-
-        [HarmonyPatch(typeof(PlanetModelingManager), nameof(PlanetModelingManager.ModelingPlanetCoroutine)), HarmonyPrefix]
-        private static void ModelingPlanetCoroutinePrefix()
-        {
-            if (!_enabled || _modelingExtraSteps)
-                return;
-            PrioritizeTargetPlanetLoading();
-        }
-
-        [HarmonyPatch(typeof(PlanetModelingManager), nameof(PlanetModelingManager.ModelingPlanetCoroutine)), HarmonyPostfix]
-        private static void ModelingPlanetCoroutinePostfix()
-        {
-            if (!_enabled || _modelingExtraSteps || _cosmicMessageTarget != null)
-                return;
-            _modelingExtraSteps = true;
-            try
-            {
-                long deadline = System.Diagnostics.Stopwatch.GetTimestamp() +
-                                (long)(PlanetModelingFrameBudgetMs * System.Diagnostics.Stopwatch.Frequency / 1000.0);
-                while (HasPlanetModelingWork() && System.Diagnostics.Stopwatch.GetTimestamp() < deadline)
-                {
-                    PrioritizeTargetPlanetLoading();
-                    PlanetModelingManager.ModelingPlanetCoroutine();
-                }
-            }
-            finally
-            {
-                _modelingExtraSteps = false;
-            }
-        }
-
-        private static bool HasPlanetModelingWork()
-        {
-            if (PlanetModelingManager.currentModelingPlanet != null)
-                return true;
-            Queue<PlanetData> queue = PlanetModelingManager.modPlanetReqList;
-            if (queue == null)
-                return false;
-            lock (queue)
-                return queue.Count > 0;
-        }
-
-        // Moves the auto-cruise target planet to the front of the terrain generation queue and, once no planet is
-        // being modeled, of the modeling queue. The compute thread and the modeling coroutine take planets from the
-        // front of these queues under the same locks.
-        private static void PrioritizeTargetPlanetLoading()
-        {
-            if (_targetType != ESpaceGuideType.Planet || _targetId == 0)
-                return;
-            PlanetData target = GameMain.galaxy?.PlanetById(_targetId);
-            if (target == null || target.loaded)
-                return;
-            MoveToFront(PlanetModelingManager.genPlanetReqList, target);
-            if (PlanetModelingManager.currentModelingPlanet == null)
-                MoveToFront(PlanetModelingManager.modPlanetReqList, target);
-        }
-
-        private static void MoveToFront(Queue<PlanetData> queue, PlanetData planet)
-        {
-            if (queue == null)
-                return;
-            lock (queue)
-            {
-                if (queue.Count < 2 || queue.Peek() == planet || !queue.Contains(planet))
-                    return;
-                PlanetData[] waiting = queue.ToArray();
-                queue.Clear();
-                queue.Enqueue(planet);
-                foreach (PlanetData other in waiting)
-                {
-                    if (other != planet)
-                        queue.Enqueue(other);
-                }
-            }
-        }
-
         [HarmonyPatch(typeof(GameCamera), nameof(GameCamera.FrameLogic)), HarmonyPostfix]
         private static void GameCamera_FrameLogic_Postfix() => global::UXAssist.Functions.UI.CosmicMessageRouteLine.Refresh();
 
@@ -1425,6 +1419,17 @@ public class PlayerPatch : PatchImpl<PlayerPatch>
                             player.warpCommand = false;
                         else if (TrySettleAtCosmicMessage(controller))
                             ArriveAtCosmicMessage(CosmicMessageTargetId, distance);
+                        return;
+                    }
+                    SailToTarget(controller, distance);
+                    break;
+                case ESpaceGuideType.Doodad:
+                    if (distance <= _targetArriveThresholdRadius)
+                    {
+                        if (player.warping)
+                            player.warpCommand = false;
+                        else if (TrySettleAtCosmicMessage(controller))
+                            ArriveAtDoodad(DoodadTargetId, distance);
                         return;
                     }
                     SailToTarget(controller, distance);
