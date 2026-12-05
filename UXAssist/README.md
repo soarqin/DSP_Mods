@@ -158,6 +158,7 @@
       * Requires `Drive Engine` level 2 and a navigation target. Enable the feature in the settings, select a target, then use the on-screen button or the shortcut (`K` by default) to start or stop cruising.
       * The button shows the current status and configured shortcut; change the shortcut in the system options.
       * On game build `0.10.35.29642`, enable `Show cosmic message coordinates` (off by default) to open the `Cosmic messages` selector at the lower right. It shows each message number, its body from the loaded save, and its XYZ coordinates, even when auto-cruise is off. With auto-cruise enabled, select a message to fly toward it with a guide line and remaining distance. The guide stays when manual movement ends cruise. Set the `Cosmic message follow distance` from 50 to 500 m (default 200 m); cruise slows down and ends within that distance without collecting the message.
+      * On game build `0.10.35.29642`, enable `Show doodad selector` (off by default) to list the ten nearest floating doodads (meteorite, derelict cargo ship, monolith, derelict space station) at the lower right, each with its distance. Selecting one cruises toward it with the same guide, remaining-distance caption and follow distance as cosmic messages. The list follows the player and keeps its order while open.
       * Flies toward planets or stars, or follows Dark Fog Hives and Carriers, while avoiding obstacles and slowing near the destination
       * Loads the target planet first and loads the planets of the arriving star system faster, so the target planet is visible and ready for landing sooner
       * Configure whether manual movement input stops cruising.
@@ -372,6 +373,7 @@
       * 需要 `驱动引擎` 2 级和导航目标。在设置中启用功能，选择目标后，使用屏幕上的按钮或快捷键（默认 `K`）启动或停止巡航。
       * 按钮显示当前状态和配置的快捷键；可在系统选项中修改快捷键。
       * 在游戏版本 `0.10.35.29642` 中，勾选「显示宇宙讯息坐标」（默认关闭），右下角会显示编号、当前存档中的讯息主体和 XYZ 坐标。未启用自动巡航也可以查看。启用自动巡航后，选中讯息即可飞往目标，途中显示导引线和剩余距离，手动接管后仍保留导引。可将「宇宙讯息追踪距离」设为 50–500 米，默认 200 米；巡航在所设距离以内减速停靠，不会自动互动。
+      * 在游戏版本 `0.10.35.29642` 中，勾选「显示漂浮物下拉框」（默认关闭），右下角会列出最近的 10 个漂浮物（天外陨石、废弃货船、黑石碑、废弃太空站）及其距离；选中即可自动巡航前往，导引线、剩余距离与追踪距离与宇宙讯息一致。列表随玩家移动刷新，展开时不重排。
       * 飞向行星或恒星，或跟踪黑雾巢穴和火种；途中避开障碍物，在接近目标时减速
       * 先加载目标行星，并加快到达星系的行星加载，目标行星更早显示、更早可以降落
       * 可设置手动移动输入是否停止巡航。
