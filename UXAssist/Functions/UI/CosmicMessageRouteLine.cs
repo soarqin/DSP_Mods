@@ -11,14 +11,16 @@ internal static class CosmicMessageRouteLine
     private const double StarmapScale = 0.00025;
     private static LineGizmo _line;
     private static bool _failed;
+    private static long _loggedKey;
     private static int _openedFrame;
 
     internal static void Refresh()
     {
         if (_failed) return;
-        if (!AutoNavigation.HasCosmicMessageGuide)
+        if (!AutoNavigation.HasCosmicMessageGuide && !AutoNavigation.HasDoodadGuide)
         {
             Clear();
+            _loggedKey = 0;
             return;
         }
         try
@@ -28,9 +30,10 @@ internal static class CosmicMessageRouteLine
             var data = GameMain.data;
             if (uiGame == null || uiGame.hideAllUI0 || uiGame.hideAllUI1 || DSPGame.IsCombatCutscene
                 || GameMain.inOtherScene || player == null || !player.isAlive || data == null
-                || !AutoNavigation.TryGetCosmicMessageGuide(out _, out var target))
+                || !TryGetGuide(out var id, out var target, out var isDoodad))
             {
                 Clear();
+                _loggedKey = 0;
                 return;
             }
 
@@ -39,7 +42,7 @@ internal static class CosmicMessageRouteLine
             {
                 var origin = starmap.viewTargetUPos;
                 var cameraPosition = starmap.screenCameraController.transform.position;
-                Draw(StarmapLayer, Map((player.uPosition - origin) * StarmapScale, cameraPosition, 100.0),
+                Draw(id, isDoodad, StarmapLayer, Map((player.uPosition - origin) * StarmapScale, cameraPosition, 100.0),
                     Map((target - origin) * StarmapScale, cameraPosition, 100.0), 0.01f);
                 return;
             }
@@ -54,13 +57,13 @@ internal static class CosmicMessageRouteLine
             // PlayerControlGizmo anchors its flight guide at the mecha, not at a viewport point.
             var relativeTarget = Maths.QInvRotateLF(data.relativeRot, target - data.relativePos);
             var end = Map(relativeTarget, camera.transform.position, 10000.0);
-            Draw(0, player.position, end, 0.6f);
+            Draw(id, isDoodad, 0, player.position, end, 0.6f);
         }
         catch (Exception e)
         {
             Clear();
             _failed = true;
-            UXAssist.Logger.LogWarning($"Could not draw the cosmic-message navigation line: {e}");
+            UXAssist.Logger.LogWarning($"Could not draw the cruise navigation line: {e}");
         }
     }
 
@@ -70,7 +73,15 @@ internal static class CosmicMessageRouteLine
         return result;
     }
 
-    private static void Draw(int layer, Vector3 start, Vector3 end, float width)
+    private static bool TryGetGuide(out int id, out VectorLF3 target, out bool isDoodad)
+    {
+        isDoodad = false;
+        if (AutoNavigation.TryGetCosmicMessageGuide(out id, out target)) return true;
+        isDoodad = true;
+        return AutoNavigation.TryGetDoodadGuide(out id, out target);
+    }
+
+    private static void Draw(int id, bool isDoodad, int layer, Vector3 start, Vector3 end, float width)
     {
         if ((end - start).sqrMagnitude < 1e-10f) { Clear(); return; }
         if (_line && _line.gameObject.layer != layer) Clear();
@@ -92,6 +103,12 @@ internal static class CosmicMessageRouteLine
         _line.endPoint = end;
         // Start initializes the pooled line's material; don't call ManualRefresh during its first frame.
         if (Time.frameCount != _openedFrame) _line.ManualRefresh();
+        var key = ((long)(isDoodad ? 1 : 0) << 32) | (uint)id;
+        if (_loggedKey == key) return;
+        _loggedKey = key;
+        UXAssist.Logger.LogInfo(isDoodad
+            ? $"Auto-cruise: drawing guide for doodad #{id}."
+            : $"Auto-cruise: drawing guide for cosmic message #{id}.");
     }
 
     internal static void Clear()

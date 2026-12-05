@@ -63,7 +63,7 @@ internal static class CosmicMessageCruise
         if (live != null && IsValidPosition(live.uPosition))
         {
             position = live.uPosition;
-            velocity = GetOrbitVelocity(live);
+            if (!TryGetOrbitVelocity(live, out velocity)) velocity = default;
             return true;
         }
 
@@ -73,16 +73,18 @@ internal static class CosmicMessageCruise
 
     // DoodadLogic rotates its circular orbit by yaw (orbitPhase) after roll (orbitInclination).
     // Its position uses (cos, 0, sin), so the tangent is radial × pole, not pole × radial.
-    private static VectorLF3 GetOrbitVelocity(DoodadData live)
+    internal static bool TryGetOrbitVelocity(DoodadData live, out VectorLF3 velocity)
     {
-        if (!(live.orbitalPeriod > 0.0) || !(live.orbitRadius > 0.0)) return default;
+        velocity = default;
+        if (!(live.orbitalPeriod > 0.0) || !(live.orbitRadius > 0.0)) return false;
         const double degreesToRadians = Math.PI / 180.0;
         double yaw = live.orbitPhase * degreesToRadians;
         double roll = live.orbitInclination * degreesToRadians;
         double sinRoll = Math.Sin(roll);
         var pole = new VectorLF3(-sinRoll * Math.Cos(yaw), Math.Cos(roll), sinRoll * Math.Sin(yaw));
-        var velocity = VectorLF3.Cross(live.uPosition - live.center, pole) * (2.0 * Math.PI / live.orbitalPeriod);
-        return IsValidPosition(velocity) ? velocity : default;
+        velocity = VectorLF3.Cross(live.uPosition - live.center, pole) * (2.0 * Math.PI / live.orbitalPeriod);
+        if (!IsValidPosition(velocity)) velocity = default;
+        return true;
     }
 
     internal static bool TryGetMoonBypassDirection(int id, DoodadData[] messages, VectorLF3 player, double arrivalRadius,

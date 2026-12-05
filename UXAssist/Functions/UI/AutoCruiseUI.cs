@@ -11,18 +11,28 @@ internal static class AutoCruiseUI
     public static MyCheckButton ToggleAutoCruise;
     private static CosmicMessageCruisePicker _cosmicMessagePicker;
     private static bool _cosmicMessagePickerUnavailable;
+    private static DoodadCruisePicker _doodadPicker;
+    private static bool _doodadPickerUnavailable;
 
     internal static void Uninit()
     {
         _cosmicMessagePickerUnavailable = true;
         if (Patches.PlayerPatch.ShowCosmicMessagePicker != null)
             Patches.PlayerPatch.ShowCosmicMessagePicker.SettingChanged -= OnCosmicMessagePickerSettingChanged;
+        if (Patches.PlayerPatch.ShowDoodadPicker != null)
+            Patches.PlayerPatch.ShowDoodadPicker.SettingChanged -= OnCosmicMessagePickerSettingChanged;
         _cosmicMessagePicker?.Destroy();
         _cosmicMessagePicker = null;
+        _doodadPicker?.Destroy();
+        _doodadPicker = null;
         CosmicMessageRouteLine.Clear();
     }
 
-    internal static void OnInputUpdate() => _cosmicMessagePicker?.HandleInput();
+    internal static void OnInputUpdate()
+    {
+        _cosmicMessagePicker?.HandleInput();
+        _doodadPicker?.HandleInput();
+    }
 
     public static void OnUpdate()
     {
@@ -44,6 +54,7 @@ internal static class AutoCruiseUI
         rectTrans.localScale = new Vector3(1f, 1f, 1f);
 
         Patches.PlayerPatch.ShowCosmicMessagePicker.SettingChanged += OnCosmicMessagePickerSettingChanged;
+        Patches.PlayerPatch.ShowDoodadPicker.SettingChanged += OnCosmicMessagePickerSettingChanged;
         UpdateToggleAutoCruiseCheckButtonVisiblility();
         ToggleAutoCruise.OnChecked += Patches.PlayerPatch.AutoNavigation.Toggle;
         ToggleAutoCruise.OnChecked += UpdateToggleAutoCruiseCheckButtonVisiblility;
@@ -52,10 +63,11 @@ internal static class AutoCruiseUI
     public static void UpdateToggleAutoCruiseCheckButtonVisiblility()
     {
         var hasCosmicGuide = Patches.PlayerPatch.AutoNavigation.HasCosmicMessageGuide;
-        if (!hasCosmicGuide) CosmicMessageRouteLine.Clear();
+        var hasDoodadGuide = Patches.PlayerPatch.AutoNavigation.HasDoodadGuide;
+        if (!hasCosmicGuide && !hasDoodadGuide) CosmicMessageRouteLine.Clear();
         if (ToggleAutoCruise == null) return;
         var active = Patches.PlayerPatch.AutoCruiseEnabled.Value
-                     && (hasCosmicGuide || Patches.PlayerPatch.AutoNavigation.HasNavigationTarget());
+                     && (hasCosmicGuide || hasDoodadGuide || Patches.PlayerPatch.AutoNavigation.HasNavigationTarget());
         // MyCheckButton.Checked only refreshes the colours; the label lives on the OnChecked
         // handlers. Auto-cruise can also be toggled by its shortcut or stopped automatically on
         // arrival, so the label has to be refreshed here as well or it goes stale.
@@ -63,6 +75,7 @@ internal static class AutoCruiseUI
         UpdateToggleAutoCruiseLabel();
         ToggleAutoCruise.gameObject.SetActive(active);
         UpdateCosmicMessagePicker();
+        UpdateDoodadPicker();
     }
 
     private static void OnCosmicMessagePickerSettingChanged(object sender, EventArgs args) => UpdateCosmicMessagePicker();
@@ -88,6 +101,30 @@ internal static class AutoCruiseUI
             _cosmicMessagePicker?.Destroy();
             _cosmicMessagePicker = null;
             UXAssist.Logger.LogWarning($"Could not create the cosmic-message cruise picker: {e}");
+        }
+    }
+
+    private static void UpdateDoodadPicker()
+    {
+        if (Patches.PlayerPatch.ShowDoodadPicker?.Value != true || DSPGame.IsMenuDemo || !GameMain.isRunning || GameMain.mainPlayer == null)
+        {
+            _doodadPicker?.Hide();
+            return;
+        }
+        if (_doodadPickerUnavailable) return;
+        var uiGame = UIRoot.instance?.uiGame;
+        if (uiGame == null || !uiGame.lowGroup) return;
+        try
+        {
+            _doodadPicker ??= DoodadCruisePicker.Create(uiGame);
+            _doodadPicker?.Refresh();
+        }
+        catch (Exception e)
+        {
+            _doodadPickerUnavailable = true;
+            _doodadPicker?.Destroy();
+            _doodadPicker = null;
+            UXAssist.Logger.LogWarning($"Could not create the doodad cruise picker: {e}");
         }
     }
 

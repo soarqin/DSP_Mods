@@ -7,6 +7,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `Auto-cruise`: Add an optional `Show doodad selector` (off by default) that lists the ten nearest floating doodads at the lower right: meteorite, derelict cargo ship, monolith and derelict space station, each with its distance. Selecting one cruises toward it with the same guide, remaining-distance caption and follow distance as cosmic messages, and stops inside the follow distance without interacting with it. The list follows the player and keeps its order while open.
+
 ## [1.6.5] - 2026-12-05
 
 ### Added
@@ -992,6 +996,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 本更新日志采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
 ## [Unreleased]
+
+### 新增
+
+- `自动巡航`：新增可选的「显示漂浮物下拉框」（默认关闭），右下角列出最近的 10 个漂浮物：天外陨石、废弃货船、黑石碑、废弃太空站，各自带距离。选中后按与宇宙讯息相同的导引、剩余距离和追踪距离飞往目标，进入追踪距离即停，不会自动互动。列表随玩家移动刷新，展开时不重排。
 
 ## [1.6.5] - 2026-12-05
 
