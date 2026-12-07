@@ -156,14 +156,14 @@ internal sealed class CosmicMessageCruisePicker
         _popupWidth = MeasureRows(rows, _rowText);
     }
 
-    internal void Refresh()
+    internal void Refresh(int index = 0, int count = 1)
     {
         var rect = (RectTransform)_combo.transform;
         var parent = (RectTransform)rect.parent;
         var viewport = parent.rect;
         var build = CosmicMessageHudLayout.CombinedBounds(GetHudRect(_buildHud, parent), GetHudRect(_buildToolbar, parent));
         var gameMenu = CosmicMessageHudLayout.CombinedBounds(GetHudRect(_gameMenuHud, parent), GetHudRect(_gameMenuDetails, parent));
-        var slot = CosmicMessageHudLayout.GetSlot(viewport, build, GetHudRect(_sailHud, parent), gameMenu);
+        var slot = CosmicMessageHudLayout.GetSlot(viewport, build, GetHudRect(_sailHud, parent), gameMenu, index, count);
         if (slot.width <= 0f)
         {
             Hide();
