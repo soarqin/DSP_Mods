@@ -192,29 +192,45 @@ internal static class CosmicMessageCruiseTests
         check(formatDistance(199.88, "{0:0.00} ly", "{0:0.00} AU", "{0:0} m") == "200 m", "Near remaining distance uses metres.");
 
         var layout = mod.GetType("UXAssist.Functions.UI.CosmicMessageHudLayout", true);
-        var findSlot = layout.GetMethod("GetSlot", Static).CreateDelegate<Func<Rect, Rect, Rect, Rect, Rect>>();
+        var findSlot = layout.GetMethod("GetSlot", Static).CreateDelegate<Func<Rect, Rect, Rect, Rect, int, int, Rect>>();
         var placeButton = layout.GetMethod("PlaceButton", Static).CreateDelegate<Func<Rect, Rect, float, Rect>>();
         var viewport = new Rect(-830f, -550f, 1660f, 1100f);
         var buildHud = new Rect(-390f, -550f, 780f, 168f);
         var sailHud = new Rect(-380f, -550f, 760f, 200f);
         var gameMenu = new Rect(602f, -578f, 256f, 256f);
-        var slot = findSlot(viewport, buildHud, default, gameMenu);
+        var slot = findSlot(viewport, buildHud, default, gameMenu, 0, 1);
         var placed = placeButton(viewport, slot, 156f);
         check(placed.yMin == -544f && placed.xMin == buildHud.xMax + 8f && placed.xMax <= gameMenu.xMin - 8f && placed.height == 30f,
             "The captured HUD layout puts the trigger at the bottom immediately to the right of the build panel.");
-        slot = findSlot(viewport, default, sailHud, gameMenu);
+        slot = findSlot(viewport, default, sailHud, gameMenu, 0, 1);
         check(slot.yMin == -544f && slot.xMin >= sailHud.xMax + 8f && slot.xMax <= gameMenu.xMin - 8f,
             "The same slot avoids the centered sail HUD.");
         var narrowViewport = new Rect(-640f, -360f, 1280f, 720f);
         var narrow = findSlot(narrowViewport, new Rect(-390f, -360f, 780f, 168f), default,
-            new Rect(412f, -388f, 256f, 256f));
+            new Rect(412f, -388f, 256f, 256f), 0, 1);
         var above = placeButton(narrowViewport, narrow, 220f);
         check(above.yMin >= -192f + 8f && above.xMax == 404f && above.width == 220f,
             "With no bottom gap the selector stays on the right above the centered HUD.");
         var combine = layout.GetMethod("CombinedBounds", Static).CreateDelegate<Func<Rect, Rect, Rect>>();
         var collapsedBuild = combine(new Rect(-390f, -495f, 780f, 168f), new Rect(-386f, -330f, 772f, 50f));
-        check(findSlot(narrowViewport, collapsedBuild, default, new Rect(412f, -388f, 256f, 256f)).yMin >= -280f + 8f,
+        check(findSlot(narrowViewport, collapsedBuild, default, new Rect(412f, -388f, 256f, 256f), 0, 1).yMin >= -280f + 8f,
             "The narrow fallback clears the build toolbar even when its background retracts below the clickable buttons.");
+
+        var pairMenu = new Rect(412f, -388f, 256f, 256f);
+        var pairBuild = new Rect(-390f, -360f, 780f, 168f);
+        var narrowCosmic = placeButton(narrowViewport, findSlot(narrowViewport, pairBuild, default, pairMenu, 0, 2), 156f);
+        var narrowDoodad = placeButton(narrowViewport, findSlot(narrowViewport, pairBuild, default, pairMenu, 1, 2), 156f);
+        check(narrowCosmic.xMax <= narrowDoodad.xMin && narrowDoodad.xMax <= pairMenu.xMin - 8f &&
+              narrowCosmic.yMin == narrowDoodad.yMin && narrowCosmic.yMin >= -192f + 8f,
+            "With both selectors enabled they take separate columns above the centered HUD instead of covering each other.");
+        var wideViewport = new Rect(-960f, -540f, 1920f, 1080f);
+        var wideCosmic = placeButton(wideViewport, findSlot(wideViewport, default, default, default, 0, 2), 156f);
+        var wideDoodad = placeButton(wideViewport, findSlot(wideViewport, default, default, default, 1, 2), 156f);
+        check(wideCosmic.yMin == -534f && wideDoodad.yMin == wideCosmic.yMin && wideCosmic.xMax <= wideDoodad.xMin &&
+              wideDoodad.xMax <= wideViewport.xMax - 228f - 8f,
+            "At 16:9 the two selectors sit side by side on the resting bottom band without overlapping.");
+        check(findSlot(wideViewport, default, default, default, 0, 1).width > findSlot(wideViewport, default, default, default, 0, 2).width,
+            "A single selector keeps the whole resting band while two selectors split it.");
 
         // Run target resolution and reset in the production assembly using the original game types.
         messages[100].uPosition = live;

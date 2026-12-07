@@ -18,9 +18,9 @@ internal static class AutoCruiseUI
     {
         _cosmicMessagePickerUnavailable = true;
         if (Patches.PlayerPatch.ShowCosmicMessagePicker != null)
-            Patches.PlayerPatch.ShowCosmicMessagePicker.SettingChanged -= OnCosmicMessagePickerSettingChanged;
+            Patches.PlayerPatch.ShowCosmicMessagePicker.SettingChanged -= OnPickerSettingChanged;
         if (Patches.PlayerPatch.ShowDoodadPicker != null)
-            Patches.PlayerPatch.ShowDoodadPicker.SettingChanged -= OnCosmicMessagePickerSettingChanged;
+            Patches.PlayerPatch.ShowDoodadPicker.SettingChanged -= OnPickerSettingChanged;
         _cosmicMessagePicker?.Destroy();
         _cosmicMessagePicker = null;
         _doodadPicker?.Destroy();
@@ -53,8 +53,8 @@ internal static class AutoCruiseUI
         rectTrans.anchoredPosition3D = new Vector3(-80f, 185f, 0f);
         rectTrans.localScale = new Vector3(1f, 1f, 1f);
 
-        Patches.PlayerPatch.ShowCosmicMessagePicker.SettingChanged += OnCosmicMessagePickerSettingChanged;
-        Patches.PlayerPatch.ShowDoodadPicker.SettingChanged += OnCosmicMessagePickerSettingChanged;
+        Patches.PlayerPatch.ShowCosmicMessagePicker.SettingChanged += OnPickerSettingChanged;
+        Patches.PlayerPatch.ShowDoodadPicker.SettingChanged += OnPickerSettingChanged;
         UpdateToggleAutoCruiseCheckButtonVisiblility();
         ToggleAutoCruise.OnChecked += Patches.PlayerPatch.AutoNavigation.Toggle;
         ToggleAutoCruise.OnChecked += UpdateToggleAutoCruiseCheckButtonVisiblility;
@@ -74,58 +74,64 @@ internal static class AutoCruiseUI
         ToggleAutoCruise.Checked = Patches.PlayerPatch.AutoNavigation.IsActive;
         UpdateToggleAutoCruiseLabel();
         ToggleAutoCruise.gameObject.SetActive(active);
-        UpdateCosmicMessagePicker();
-        UpdateDoodadPicker();
+        UpdatePickers();
     }
 
-    private static void OnCosmicMessagePickerSettingChanged(object sender, EventArgs args) => UpdateCosmicMessagePicker();
+    private static void OnPickerSettingChanged(object sender, EventArgs args) => UpdatePickers();
 
-    private static void UpdateCosmicMessagePicker()
+    /// <summary>
+    /// Refreshes both selectors in one pass. They share the lower-right band, so each one has to know
+    /// whether the other is showing before it takes its column.
+    /// </summary>
+    private static void UpdatePickers()
     {
-        if (Patches.PlayerPatch.ShowCosmicMessagePicker?.Value != true || DSPGame.IsMenuDemo || !GameMain.isRunning || GameMain.mainPlayer == null)
-        {
-            _cosmicMessagePicker?.Hide();
-            return;
-        }
-        if (_cosmicMessagePickerUnavailable) return;
+        bool canShow = !DSPGame.IsMenuDemo && GameMain.isRunning && GameMain.mainPlayer != null;
+        bool cosmic = canShow && Patches.PlayerPatch.ShowCosmicMessagePicker?.Value == true && EnsureCosmicMessagePicker();
+        bool doodad = canShow && Patches.PlayerPatch.ShowDoodadPicker?.Value == true && EnsureDoodadPicker();
+        if (!cosmic) _cosmicMessagePicker?.Hide();
+        if (!doodad) _doodadPicker?.Hide();
+        int count = (cosmic ? 1 : 0) + (doodad ? 1 : 0);
+        if (count == 0) return;
+        _cosmicMessagePicker?.Refresh(0, count);
+        _doodadPicker?.Refresh(cosmic ? 1 : 0, count);
+    }
+
+    private static bool EnsureCosmicMessagePicker()
+    {
+        if (_cosmicMessagePickerUnavailable) return false;
+        if (_cosmicMessagePicker != null) return true;
         var uiGame = UIRoot.instance?.uiGame;
-        if (uiGame == null || !uiGame.lowGroup) return;
+        if (uiGame == null || !uiGame.lowGroup) return false;
         try
         {
-            _cosmicMessagePicker ??= CosmicMessageCruisePicker.Create(uiGame);
-            _cosmicMessagePicker?.Refresh();
+            _cosmicMessagePicker = CosmicMessageCruisePicker.Create(uiGame);
         }
         catch (Exception e)
         {
             _cosmicMessagePickerUnavailable = true;
-            _cosmicMessagePicker?.Destroy();
             _cosmicMessagePicker = null;
             UXAssist.Logger.LogWarning($"Could not create the cosmic-message cruise picker: {e}");
         }
+        return _cosmicMessagePicker != null;
     }
 
-    private static void UpdateDoodadPicker()
+    private static bool EnsureDoodadPicker()
     {
-        if (Patches.PlayerPatch.ShowDoodadPicker?.Value != true || DSPGame.IsMenuDemo || !GameMain.isRunning || GameMain.mainPlayer == null)
-        {
-            _doodadPicker?.Hide();
-            return;
-        }
-        if (_doodadPickerUnavailable) return;
+        if (_doodadPickerUnavailable) return false;
+        if (_doodadPicker != null) return true;
         var uiGame = UIRoot.instance?.uiGame;
-        if (uiGame == null || !uiGame.lowGroup) return;
+        if (uiGame == null || !uiGame.lowGroup) return false;
         try
         {
-            _doodadPicker ??= DoodadCruisePicker.Create(uiGame);
-            _doodadPicker?.Refresh();
+            _doodadPicker = DoodadCruisePicker.Create(uiGame);
         }
         catch (Exception e)
         {
             _doodadPickerUnavailable = true;
-            _doodadPicker?.Destroy();
             _doodadPicker = null;
             UXAssist.Logger.LogWarning($"Could not create the doodad cruise picker: {e}");
         }
+        return _doodadPicker != null;
     }
 
     private static void UpdateToggleAutoCruiseLabel()

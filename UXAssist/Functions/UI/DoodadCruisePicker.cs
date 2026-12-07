@@ -29,7 +29,6 @@ internal sealed class DoodadCruisePicker
     private float _captionWidth;
     private float _popupWidth;
     private bool _reportedOpenRows;
-    private bool _dirty = true;
 
     private DoodadCruisePicker(UIComboBox combo, Text rowText, UIGame uiGame)
     {
@@ -137,45 +136,51 @@ internal sealed class DoodadCruisePicker
         return manager != null && ReferenceEquals(manager.gameData, GameMain.data) ? manager.doodads : null;
     }
 
+    /// <summary>
+    /// Rebuilds the rows from the current player position. It runs only while the list is closed, so
+    /// the rows under the pointer cannot move, but their distances still follow the player.
+    /// </summary>
     private void RefreshRows()
     {
         var player = GameMain.mainPlayer;
         if (player == null) return;
         sortBuffer.Clear();
-        int count = DoodadCruise.CollectNearest(Pool(), player.uPosition, sortBuffer);
-        bool changed = count != _targets.Count;
-        if (!changed)
-            for (int i = 0; i < count; i++)
-                if (!ReferenceEquals(_targets[i], sortBuffer[i]))
-                {
-                    changed = true;
-                    break;
-                }
-        if (!changed && !_dirty) return;
-
+        DoodadCruise.CollectNearest(Pool(), player.uPosition, sortBuffer);
         _targets.Clear();
         _targets.AddRange(sortBuffer);
         var rows = _combo.Items;
-        rows.Clear();
-        foreach (var target in _targets)
-            rows.Add(DoodadCruise.FormatRow(target, player.uPosition,
-                I18NKeys.CosmicMessageCruiseLy.Translate(), I18NKeys.CosmicMessageCruiseAu.Translate(),
-                I18NKeys.CosmicMessageCruiseMetres.Translate()));
+        string ly = I18NKeys.CosmicMessageCruiseLy.Translate();
+        string au = I18NKeys.CosmicMessageCruiseAu.Translate();
+        string metres = I18NKeys.CosmicMessageCruiseMetres.Translate();
+        bool changed = false;
+        for (int i = 0; i < _targets.Count; i++)
+        {
+            var row = DoodadCruise.FormatRow(_targets[i], player.uPosition, ly, au, metres);
+            if (i < rows.Count && rows[i] == row) continue;
+            if (i < rows.Count) rows[i] = row;
+            else rows.Add(row);
+            changed = true;
+        }
+        if (rows.Count > _targets.Count)
+        {
+            rows.RemoveRange(_targets.Count, rows.Count - _targets.Count);
+            changed = true;
+        }
+        if (!changed) return;
         _popupWidth = MeasureRows(rows, _rowText);
         _reportedOpenRows = false;
-        _dirty = false;
     }
 
     private readonly List<DoodadData> sortBuffer = new(10);
 
-    internal void Refresh()
+    internal void Refresh(int index = 0, int count = 1)
     {
         var rect = (RectTransform)_combo.transform;
         var parent = (RectTransform)rect.parent;
         var viewport = parent.rect;
         var build = CosmicMessageHudLayout.CombinedBounds(GetHudRect(_buildHud, parent), GetHudRect(_buildToolbar, parent));
         var gameMenu = CosmicMessageHudLayout.CombinedBounds(GetHudRect(_gameMenuHud, parent), GetHudRect(_gameMenuDetails, parent));
-        var slot = CosmicMessageHudLayout.GetSlot(viewport, build, GetHudRect(_sailHud, parent), gameMenu);
+        var slot = CosmicMessageHudLayout.GetSlot(viewport, build, GetHudRect(_sailHud, parent), gameMenu, index, count);
         if (slot.width <= 0f)
         {
             Hide();
