@@ -92,8 +92,8 @@ internal static class AutoCruiseUI
         if (!doodad) _doodadPicker?.Hide();
         int count = (cosmic ? 1 : 0) + (doodad ? 1 : 0);
         if (count == 0) return;
-        _cosmicMessagePicker?.Refresh(0, count);
-        _doodadPicker?.Refresh(cosmic ? 1 : 0, count);
+        if (cosmic) _cosmicMessagePicker.Refresh(0, count);
+        if (doodad) _doodadPicker.Refresh(cosmic ? 1 : 0, count);
     }
 
     private static bool EnsureCosmicMessagePicker()
