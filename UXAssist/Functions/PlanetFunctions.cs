@@ -1,5 +1,4 @@
 ﻿using System;
-using System.IO;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using UnityEngine;
@@ -64,11 +63,11 @@ public static class PlanetFunctions
 
     public static void RecreatePlanet(bool revertReform)
     {
-        var player = GameMain.mainPlayer;
-        if (player == null) return;
-        var planet = GameMain.localPlanet;
-        var factory = planet?.factory;
-        if (factory == null) return;
+        var gameData = GameMain.data;
+        var player = gameData?.mainPlayer;
+        var factory = gameData?.localLoadedPlanetFactory;
+        if (player == null || factory == null || player.factory != factory || !factory.planet.factoryModel) return;
+        var planet = factory.planet;
         var uiGame = UIRoot.instance.uiGame;
         if (uiGame)
         {
@@ -76,59 +75,167 @@ public static class PlanetFunctions
             uiGame.ShutAllFullScreens();
         }
         player.controller.actionBuild.Close();
+        player.controller.actionInspect.InspectNothing();
 
-        var groundCombatModule = player.mecha.groundCombatModule;
-        for (var i = groundCombatModule.moduleFleets.Length - 1; i >= 0; i--)
-        {
-            var entry = groundCombatModule.moduleFleets[i];
-            if (entry.fleetId <= 0 || !entry.fleetEnabled) continue;
-            entry.fleetEnabled = false;
-            groundCombatModule.RemoveFleetDirectly(i);
-        }
-        var constructionSystem = factory.constructionSystem;
-        var constructionModule = player.mecha.constructionModule;
-        for (var i = constructionSystem.drones.cursor - 1; i > 0; i--)
-        {
-            ref var drone = ref constructionSystem.drones.buffer[i];
-            if (drone.id <= 0) continue;
-            var owner = drone.owner;
-            constructionSystem.ResetDroneTargets(ref drone);
-            if (owner == 0)
-            {
-                factory.RemoveCraftWithComponents(drone.craftId);
-                constructionModule.droneIdleCount++;
-            }
-            else
-            {
-                drone.movement = factory.gameData.history.constructionDroneMovement;
-                factory.craftPool[drone.craftId].pos = constructionSystem.constructionModules[owner].baseEjectPos;
-                constructionSystem.constructionModules[owner].droneIdleCount++;
-            }
-        }
-        if (constructionSystem.constructStats?.buffer != null)
-        {
-            for (var i = constructionSystem.constructStats.cursor - 1; i > 0; i--)
-            {
-                ref var constructStat = ref constructionSystem.constructStats.buffer[i];
-                if (constructStat.id <= 0) continue;
-                constructionSystem.RemoveConstructStat(constructStat.id);
-            }
-        }
-        constructionModule.autoReconstructTargetTotalCount = 0;
-        constructionModule.buildTargetTotalCount = 0;
-        constructionModule.repairTargetTotalCount = 0;
-        constructionModule.autoReconstructTargets = null;
-        constructionModule.buildTargets = null;
-        constructionModule.repairTargets = null;
-        constructionModule.tmpTargets = null;
-        constructionModule.tmpTargetsHash = null;
-        constructionModule.checkItemCursor = 0;
+        var returnedItems = CollectReturnedItems(factory, ReturnBuildingsOnInitializeEnabled.Value,
+            ReturnLogisticStorageItemsOnInitializeEnabled.Value, ReturnBeltAFactoryItemsOnInitializeEnabled.Value);
+        ResetPlayerTargets(player, factory, revertReform);
+        DisconnectTransport(factory.transport);
+        DetachRelays(planet);
 
-        var gameData = GameMain.data;
+        // UnloadFactory releases local models, physics and audio in bulk. Notify their external owners first.
+        for (var id = factory.entityCursor - 1; id > 0; id--)
+        {
+            ref var ed = ref factory.entityPool[id];
+            if (ed.id != id) continue;
 
-        var returnBuildings = ReturnBuildingsOnInitializeEnabled.Value;
-        var returnLogisticStorageItems = ReturnLogisticStorageItemsOnInitializeEnabled.Value;
-        var returnBeltAFactoryItems = ReturnBeltAFactoryItemsOnInitializeEnabled.Value;
+            factory.BeforeDismantleObject(id);
+            player.controller.actionBuild.NotifyDismantled(id);
+            factory.skillSystem.OnRemovingSkillTarget(id, planet.astroId, ETargetType.Entity);
+
+            if (ed.markerId != 0)
+            {
+                factory.digitalSystem.RemoveMarkerComponent(ed.markerId);
+                ed.markerId = 0;
+            }
+
+            factory.OnDismantleObject(id);
+        }
+
+        for (var id = factory.prebuildCursor - 1; id > 0; id--)
+        {
+            ref var pb = ref factory.prebuildPool[id];
+            if (pb.id != id) continue;
+            // Statistics plans track prebuilds by negative object IDs.
+            factory.BeforeDismantleObject(-id);
+            player.controller.actionBuild.NotifyDismantled(-id);
+            factory.NotifyPrebuildChange(id, -1);
+            factory.skillSystem.OnRemovingSkillTarget(id, planet.astroId, ETargetType.Prebuild);
+            factory.OnDismantleObject(-id);
+        }
+
+        for (var i = factory.craftCursor - 1; i > 0; i--)
+        {
+            if (factory.craftPool[i].id == i)
+                factory.skillSystem.OnRemovingSkillTarget(i, planet.astroId, ETargetType.Craft);
+        }
+
+        for (var i = factory.enemyCursor - 1; i > 0; i--)
+        {
+            if (factory.enemyPool[i].id != i) continue;
+            // Native removal owns combat stats for non-base enemies.
+            factory.KillEnemyFinally(i, ref CombatStat.empty);
+        }
+        if (uiGame && uiGame.dfAssaultTip) uiGame.dfAssaultTip.ClearAllSpots();
+
+        for (var i = factory.ruinCursor - 1; i > 0; i--)
+        {
+            if (factory.ruinPool[i].id == i)
+                factory.skillSystem.OnRemovingSkillTarget(i, planet.astroId, ETargetType.Ruin);
+        }
+        RemovePlanetCombatStats(factory);
+
+        var planetId = planet.id;
+        var gameScenario = GameMain.gameScenario;
+        if (gameScenario != null)
+        {
+            var genPool = factory.powerSystem?.genPool;
+            if (genPool != null)
+            {
+                foreach (var pgc in genPool)
+                {
+                    if (pgc.id <= 0) continue;
+                    int protoId = factory.entityPool[pgc.entityId].protoId;
+                    gameScenario.achievementLogic.NotifyBeforeDismantleEntity(planetId, protoId, pgc.entityId);
+                    gameScenario.NotifyOnDismantleEntity(planetId, protoId, pgc.entityId);
+                }
+            }
+        }
+
+        if (revertReform)
+        {
+            factory.PlanetReformRevert();
+        }
+
+        var warningSystem = gameData.warningSystem;
+        for (var i = warningSystem.warningCursor - 1; i > 0; i--)
+        {
+            ref var warning = ref warningSystem.warningPool[i];
+            if (warning.id != i) continue;
+            if (warning.factoryId == factory.index || (warning.factoryId == -4 && warning.astroId == planetId))
+                warningSystem.RemoveWarningData(i);
+        }
+
+        // Reset clears renderer instances but not the deferred removal queues. Drain those
+        // before the new factory reuses model IDs, including those of regenerated vegetation.
+        var model = planet.factoryModel;
+        model.gpuiManager.LateUpdate();
+        model.bpgpuiManager.LateUpdate();
+        model.enabled = false;
+        planet.UnloadFactory();
+
+        // Release native buffers and unsubscribe the old transport before installing replacements.
+        factory.transport.Free();
+        factory.cargoContainer.Free();
+        factory.blockContainer.Free();
+        factory.enemySystem.Free();
+        ClearObjectPools(factory);
+        factory.cargoContainer = new CargoContainer();
+        factory.cargoTraffic = new CargoTraffic(planet);
+        factory.blockContainer = new MiniBlockContainer();
+        factory.factoryStorage = new FactoryStorage(planet);
+        factory.powerSystem = new PowerSystem(planet);
+        factory.constructionSystem = new ConstructionSystem(planet);
+        if (factory.veinPool != null)
+        {
+            for (var i = factory.veinPool.Length - 1; i >= 0; i--)
+            {
+                ref var vein = ref factory.veinPool[i];
+                if (vein.id != i) continue;
+                vein.minerCount = 0;
+                vein.minerId0 = 0;
+                vein.minerId1 = 0;
+                vein.minerId2 = 0;
+                vein.minerId3 = 0;
+            }
+        }
+        factory.factorySystem = new FactorySystem(planet);
+        factory.enemySystem = new EnemyDFGroundSystem(planet);
+        factory.combatGroundSystem = new CombatGroundSystem(planet);
+        factory.defenseSystem = new DefenseSystem(planet);
+        // Dashboard plans cache the shield itself, even after all generators have been removed.
+        var oldField = factory.planetATField;
+        factory.planetATField = new PlanetATField(planet);
+        var plans = gameData.statistics.charts.statPlans;
+        for (var i = 1; i < plans.cursor; i++)
+        {
+            if (plans.buffer[i] is PlanetATFieldStatPlan plan && plan._field == oldField)
+                plan.field = null;
+        }
+        oldField.Free();
+
+        factory.transport = new PlanetTransport(gameData, planet);
+        factory.transport.Init();
+        factory.RefreshHashSystems();
+        // Preserve terrain colors and GPU buffers, but discard the old base and ruin exclusion zones.
+        factory.platformSystem.ResetStateArea();
+        var reformState = factory.platformSystem.reformState;
+        if (reformState != null) Array.Clear(reformState, 0, reformState.Length);
+        factory.digitalSystem = new DigitalSystem(planet) { planetTodo = factory.digitalSystem.planetTodo };
+        factory.RecalculateAllVeinGroups();
+
+        ReloadFactory(planet);
+
+        foreach (var kvp in returnedItems)
+        {
+            var added = player.TryAddItemToPackage(kvp.Key, (int)kvp.Value.count, kvp.Value.inc, true);
+            if (added > 0) UIItemup.Up(kvp.Key, added);
+        }
+    }
+
+    private static Dictionary<int, (long count, int inc)> CollectReturnedItems(PlanetFactory factory,
+        bool returnBuildings, bool returnLogisticStorageItems, bool returnBeltAFactoryItems)
+    {
         var returnedItems = new Dictionary<int, (long count, int inc)>();
 
         static void AddReturnedItem(int itemId, int count, int inc, Dictionary<int, (long count, int inc)> returnedItems)
@@ -394,292 +501,193 @@ public static class PlanetFunctions
             }
             if (returnBeltAFactoryItems)
             {
-                #region Belt Items
-                for (var i = cargoTraffic.pathCursor - 1; i > 0; i--)
+                // Removed cargo slots have zero stack. Read live cargo directly, including slot zero.
+                var container = factory.cargoContainer;
+                for (var i = 0; i < container.cursor; i++)
                 {
-                    var cargoPath = cargoTraffic.pathPool[i];
-                    if (cargoPath == null) continue;
-                    var end = cargoPath.bufferLength - 5;
-                    var buffer = cargoPath.buffer;
-                    for (var j = 0; j <= end;)
-                    {
-                        if (buffer[j] >= 246)
-                        {
-                            var delta = 250 - buffer[j];
-                            if (delta > 0) j += delta;
-                            var bufferIndex = buffer[j + 1] - 1 + (buffer[j + 2] - 1) * 100 + (buffer[j + 3] - 1) * 10000 + (buffer[j + 4] - 1) * 1000000;
-                            ref var cargo = ref cargoPath.cargoContainer.cargoPool[bufferIndex];
-                            var stack = cargo.stack;
-                            if (stack > 0) AddReturnedItem(cargo.item, stack, cargo.inc, returnedItems);
-                            j += 10;
-                        }
-                        else
-                        {
-                            j += 5;
-                            if (j > end && j < end + 5)
-                            {
-                                j = end;
-                            }
-                        }
-                    }
+                    ref var cargo = ref container.cargoPool[i];
+                    if (cargo.item > 0 && cargo.stack > 0) AddReturnedItem(cargo.item, cargo.stack, cargo.inc, returnedItems);
                 }
-                #endregion
             }
         }
 
-        var stationPool = factory.transport?.stationPool;
-        if (stationPool != null)
+        if (returnLogisticStorageItems)
         {
-            var galacticTransport = gameData.galacticTransport;
+            var stationPool = factory.transport.stationPool;
             for (var i = factory.transport.stationCursor - 1; i > 0; i--)
             {
                 var sc = stationPool[i];
                 if (sc == null || sc.id != i) continue;
-                if (returnLogisticStorageItems)
+                for (var j = sc.storage.Length - 1; j >= 0; j--)
                 {
-                    for (var j = sc.storage.Length - 1; j >= 0; j--)
-                    {
-                        var count = sc.storage[j].count;
-                        if (count > 0) AddReturnedItem(sc.storage[j].itemId, count, sc.storage[j].inc, returnedItems);
-                    }
-                    var droneCount = sc.idleDroneCount + sc.workDroneCount;
-                    if (droneCount > 0) AddReturnedItem((int)Common.KnownItemId.Drone, droneCount, 0, returnedItems);
-                    var shipCount = sc.idleShipCount + sc.workShipCount;
-                    if (shipCount > 0) AddReturnedItem((int)Common.KnownItemId.Ship, shipCount, 0, returnedItems);
-                    var warperCount = sc.warperCount;
-                    if (warperCount > 0) AddReturnedItem((int)Common.KnownItemId.Warper, warperCount, 0, returnedItems);
+                    var count = sc.storage[j].count;
+                    if (count > 0) AddReturnedItem(sc.storage[j].itemId, count, sc.storage[j].inc, returnedItems);
                 }
-                var gid = sc.gid;
-                if (galacticTransport.stationPool[gid] != null)
-                {
-                    galacticTransport.stationPool[gid] = null;
-                    int cursor = galacticTransport.stationRecycleCursor;
-                    galacticTransport.stationRecycleCursor = cursor + 1;
-                    galacticTransport.stationRecycle[cursor] = gid;
-                }
-                galacticTransport.RemoveStation2StationRoute(gid);
-                galacticTransport.RefreshTraffic(gid);
-                sc.Reset();
-            }
-            if (galacticTransport.OnStellarStationRemoved != null)
-            {
-                galacticTransport.OnStellarStationRemoved();
+                var droneCount = sc.idleDroneCount + sc.workDroneCount;
+                if (droneCount > 0) AddReturnedItem((int)Common.KnownItemId.Drone, droneCount, 0, returnedItems);
+                var shipCount = sc.idleShipCount + sc.workShipCount;
+                if (shipCount > 0) AddReturnedItem((int)Common.KnownItemId.Ship, shipCount, 0, returnedItems);
+                var warperCount = sc.warperCount;
+                if (warperCount > 0) AddReturnedItem((int)Common.KnownItemId.Warper, warperCount, 0, returnedItems);
             }
         }
 
-        var physics = planet.physics;
-        var gpuiManager = GameMain.gpuiManager;
-        var blockContainer = factory.blockContainer;
-        var audio = planet.audio;
-        for (var id = factory.entityCursor - 1; id > 0; id--)
+        return returnedItems;
+    }
+
+    private static void ResetPlayerTargets(Player player, PlanetFactory factory, bool revertReform)
+    {
+        var astroId = factory.planet.astroId;
+        var mecha = player.mecha;
+        if (mecha.ammoHatredTarget.astroId == astroId) mecha.ammoHatredTarget.SetNull();
+        if (mecha.laserHatredTarget.astroId == astroId) mecha.laserHatredTarget.SetNull();
+
+        // A disabled fleet may still be returning. Its IDs belong to the old combat system.
+        var ground = mecha.groundCombatModule;
+        for (var i = ground.moduleFleets.Length - 1; i >= 0; i--)
         {
-            ref var ed = ref factory.entityPool[id];
-            if (ed.id != id) continue;
-
-            factory.BeforeDismantleObject(id);
-
-            if (ed.markerId != 0)
-            {
-                factory.digitalSystem.RemoveMarkerComponent(ed.markerId);
-                ed.markerId = 0;
-            }
-
-            if (ed.colliderId != 0)
-            {
-                physics.RemoveLinkedColliderData(ed.colliderId);
-                physics.NotifyObjectRemove(EObjectType.Entity, ed.id);
-            }
-
-            if (ed.modelId != 0)
-            {
-                gpuiManager.RemoveModel(ed.modelIndex, ed.modelId);
-            }
-
-            if (ed.mmblockId != 0)
-            {
-                blockContainer.RemoveMiniBlock(ed.mmblockId);
-            }
-
-            if (ed.audioId != 0)
-            {
-                audio.RemoveAudioData(ed.audioId);
-            }
-
-            factory.OnDismantleObject(id);
+            ref var fleet = ref ground.moduleFleets[i];
+            if (fleet.fleetId > 0 && fleet.fleetAstroId == astroId) ground.RemoveFleetDirectly(i);
         }
 
-        for (var id = factory.prebuildCursor - 1; id > 0; id--)
+        var construction = mecha.constructionModule;
+        construction.RecycleAllDrones(factory);
+        factory.ExecuteDeferredCraftChange();
+        construction.autoReconstructTargetTotalCount = 0;
+        construction.buildTargetTotalCount = 0;
+        construction.repairTargetTotalCount = 0;
+        construction.autoReconstructTargets = null;
+        construction.buildTargets = null;
+        construction.repairTargets = null;
+        construction.tmpTargets = null;
+        construction.tmpTargetsHash = null;
+        construction.checkItemCursor = 0;
+
+        // Leave movement and vein mining orders in the queue.
+        void CancelRemovedTarget(OrderNode order)
         {
-            ref var pb = ref factory.prebuildPool[id];
-            if (pb.id != id) continue;
-            if (pb.colliderId != 0)
-            {
-                physics.RemoveLinkedColliderData(pb.colliderId);
-            }
-            if (pb.modelId != 0)
-            {
-                gpuiManager.RemovePrebuildModel(pb.modelIndex, pb.modelId);
-            }
+            if (order == null) return;
+            var miningVegetation = order.type == EOrderType.Mine && order.objType == EObjectType.Vegetable;
+            if (order.type != EOrderType.Build && !(revertReform && miningVegetation)) return;
+            order.type = EOrderType.Stop;
+            order.objId = 0;
+            order.objType = EObjectType.None;
         }
 
+        var orders = player.orders;
+        CancelRemovedTarget(orders.currentOrder);
+        for (var i = 0; i < orders.orderCount; i++) CancelRemovedTarget(orders.orderQueue[i]);
+    }
+
+    private static void DisconnectTransport(PlanetTransport transport)
+    {
+        // Native removal cancels orders at the other station and in the player's delivery slots.
+        // Storage has already been counted according to the refund option.
+        for (var i = transport.stationCursor - 1; i > 0; i--)
+        {
+            if (transport.stationPool[i]?.id != i) continue;
+            transport.ClearItems_Station(i);
+            transport.RemoveStationComponent(i);
+        }
+        for (var i = transport.dispenserCursor - 1; i > 0; i--)
+        {
+            if (transport.dispenserPool[i]?.id == i) transport.RemoveDispenserComponent(i);
+        }
+    }
+
+    private static void DetachRelays(PlanetData planet)
+    {
         var hives = GameMain.spaceSector?.dfHives;
-        if (hives != null)
+        if (hives == null) return;
+        var astroId = planet.astroId;
+        for (var hive = hives[planet.star.index]; hive != null; hive = hive.nextSibling)
         {
-            var hive = hives[planet.star.index];
-            var relays = hive?.relays?.buffer;
-            if (relays != null)
+            var relays = hive.relays;
+            if (relays?.buffer == null) continue;
+            for (var i = relays.cursor - 1; i > 0; i--)
             {
-                var astroId = planet.astroId;
-                for (var i = relays.Length - 1; i >= 0; i--)
-                {
-                    var relay = relays[i];
-                    if (relay == null || relay.id != i) continue;
-                    if (relay.targetAstroId != astroId && relay.searchAstroId != astroId) continue;
-                    relay.targetAstroId = 0;
-                    relay.searchAstroId = 0;
-                    if (relay.baseId > 0)
-                        hive.relayNeutralizedCounter++;
-                    relay.LeaveBase();
-                }
+                var relay = relays.buffer[i];
+                if (relay == null || relay.id != i) continue;
+                if (relay.searchAstroId == astroId) relay.ResetSearchStates();
+                if (relay.dstMarkerAstroId == astroId) relay.ResetTargetedMarker();
+                if (relay.targetAstroId != astroId) continue;
+
+                // LeaveBase needs the original target to unlink a docked relay. It ignores incoming relays.
+                if (relay.baseId > 0) hive.relayNeutralizedCounter++;
+                relay.LeaveBase();
+                if (relay.targetAstroId != astroId) continue;
+                relay.targetAstroId = 0;
+                relay.baseId = 0;
+                relay.baseState = 0;
+                relay.direction = -1;
             }
         }
+    }
 
-        if (factory.enemyPool != null)
+    private static void RemovePlanetCombatStats(PlanetFactory factory)
+    {
+        // Combat stats outlive the factory pools. Even a healed object writes back through its old ID.
+        var skills = factory.skillSystem;
+        var stats = skills.combatStats;
+        var astroId = factory.planet.astroId;
+        for (var i = stats.cursor - 1; i > 0; i--)
         {
-            for (var i = factory.enemyCursor - 1; i > 0; i--)
-            {
-                ref var enemyData = ref factory.enemyPool[i];
-                if (enemyData.id != i) continue;
-                var combatStatId = enemyData.combatStatId;
-                factory.skillSystem.OnRemovingSkillTarget(combatStatId, factory.skillSystem.combatStats.buffer[combatStatId].originAstroId, ETargetType.CombatStat);
-                factory.skillSystem.combatStats.Remove(combatStatId);
-                factory.KillEnemyFinally(i, ref CombatStat.empty);
-            }
-            factory.enemySystem.Free();
-            UIRoot.instance.uiGame.dfAssaultTip.ClearAllSpots();
+            ref var stat = ref stats.buffer[i];
+            if (stat.id != i || stat.originAstroId != astroId) continue;
+            if ((ETargetType)stat.objectType is not (ETargetType.Entity or ETargetType.Craft or ETargetType.Enemy)) continue;
+            if (stat.warningId > 0) factory.gameData.warningSystem.RemoveWarningData(stat.warningId);
+            skills.OnRemovingSkillTarget(i, astroId, ETargetType.CombatStat);
+            stats.Remove(i);
         }
+    }
 
-        var planetId = planet.id;
-        var gameScenario = GameMain.gameScenario;
-        if (gameScenario != null)
-        {
-            var genPool = factory.powerSystem?.genPool;
-            if (genPool != null)
-            {
-                foreach (var pgc in genPool)
-                {
-                    if (pgc.id <= 0) continue;
-                    int protoId = factory.entityPool[pgc.entityId].protoId;
-                    gameScenario.achievementLogic.NotifyBeforeDismantleEntity(planetId, protoId, pgc.entityId);
-                    gameScenario.NotifyOnDismantleEntity(planetId, protoId, pgc.entityId);
-                }
-            }
-        }
+    private static void ClearObjectPools(PlanetFactory factory)
+    {
+        // In-flight projectiles can still index their old targets after the removal notification.
+        // Keep the pools addressable with empty slots, as in a normal dismantle.
+        static void Clear(Array pool) => Array.Clear(pool, 0, pool.Length);
 
-        if (revertReform)
-        {
-            factory.PlanetReformRevert();
-        }
-
-        planet.UnloadFactory();
-        var index = factory.index;
-        var warningSystem = gameData.warningSystem;
-        var warningPool = warningSystem.warningPool;
-        for (var i = warningSystem.warningCursor - 1; i >= 0; i--)
-        {
-            ref var warning = ref warningPool[i];
-            if (warning.id != i) continue;
-            switch (warning.factoryId)
-            {
-                case -4:
-                    if (warning.astroId == planetId)
-                        warningSystem.RemoveWarningData(i);
-                    break;
-                case >= 0:
-                    if (warning.factoryId == index)
-                        warningSystem.RemoveWarningData(i);
-                    break;
-                default:
-                    break;
-            }
-        }
-        var isCombatMode = factory.gameData.gameDesc.isCombatMode;
+        Clear(factory.entityPool);
+        Clear(factory.entityAnimPool);
+        Clear(factory.entitySignPool);
+        Clear(factory.entityConnPool);
+        Clear(factory.entityMutexs);
+        Clear(factory.entityNeeds);
         factory.entityCursor = 1;
         factory.entityRecycleCursor = 0;
-        factory.entityCapacity = 0;
-        factory.SetEntityCapacity(1024);
+        Clear(factory.craftPool);
+        Clear(factory.craftAnimPool);
         factory.craftCursor = 1;
         factory.craftRecycleCursor = 0;
-        factory.craftCapacity = 0;
-        factory.SetCraftCapacity(128);
+        Clear(factory.prebuildPool);
+        Clear(factory.prebuildConnPool);
         factory.prebuildCursor = 1;
         factory.prebuildRecycleCursor = 0;
-        factory.prebuildCapacity = 0;
-        factory.SetPrebuildCapacity(256);
+        Clear(factory.enemyPool);
+        Clear(factory.enemyAnimPool);
         factory.enemyCursor = 1;
         factory.enemyRecycleCursor = 0;
-        factory.enemyCapacity = 0;
-        factory.SetEnemyCapacity(isCombatMode ? 1024 : 32);
-        factory.hashSystemDynamic = new HashSystem();
-        factory.hashSystemStatic = new HashSystem();
-        factory.cargoContainer = new CargoContainer();
-        factory.cargoTraffic = new CargoTraffic(planet);
-        factory.blockContainer = new MiniBlockContainer();
-        factory.factoryStorage = new FactoryStorage(planet);
-        factory.powerSystem = new PowerSystem(planet);
-        factory.constructionSystem = new ConstructionSystem(planet);
-        if (factory.veinPool != null)
-        {
-            for (var i = factory.veinPool.Length - 1; i >= 0; i--)
-            {
-                ref var vein = ref factory.veinPool[i];
-                if (vein.id != i) continue;
-                vein.minerCount = 0;
-                vein.minerId0 = 0;
-                vein.minerId1 = 0;
-                vein.minerId2 = 0;
-                vein.minerId3 = 0;
-            }
-        }
-        factory.InitVeinHashAddress();
-        factory.RecalculateAllVeinGroups();
-        factory.InitVegeHashAddress();
+        Clear(factory.ruinPool);
         factory.ruinCursor = 1;
         factory.ruinRecycleCursor = 0;
-        factory.ruinCapacity = 0;
-        factory.SetRuinCapacity(isCombatMode ? 1024 : 32);
-        factory.factorySystem = new FactorySystem(planet);
-        factory.enemySystem = new EnemyDFGroundSystem(planet);
-        factory.combatGroundSystem = new CombatGroundSystem(planet);
-        factory.defenseSystem = new DefenseSystem(planet);
-        factory.planetATField = new PlanetATField(planet);
-        factory.transport = new PlanetTransport(gameData, planet);
-        factory.transport.Init();
-        factory.RefreshHashSystems();
-        var mem = new MemoryStream();
-        var writer = new BinaryWriter(mem);
-        factory.platformSystem.Export(writer);
-        factory.platformSystem = new PlatformSystem(planet, true);
-        mem.Position = 0;
-        var reader = new BinaryReader(mem);
-        factory.platformSystem.Import(reader);
-        mem.Close();
-        mem.Dispose();
-        factory.digitalSystem = new DigitalSystem(planet);
+    }
 
-        //GameMain.data.statistics.production.CreateFactoryStat(index);
+    private static void ReloadFactory(PlanetData planet)
+    {
         planet.LoadFactory();
-        while (!planet.factoryLoaded)
+        // DSP drops a failed load from the queue without setting factoryLoaded.
+        var queue = PlanetModelingManager.fctPlanetReqList;
+        var pending = queue.Count + (PlanetModelingManager.currentFactingPlanet == null ? 0 : 1);
+        var steps = pending * (PlanetModelingManager.RENDERING_BATCH + 1);
+        for (var i = 0; i < steps && !planet.factoryLoaded; i++)
         {
-            PlanetModelingManager.Update();
-            System.Threading.Thread.Sleep(0);
+            PlanetModelingManager.LoadingPlanetFactoryCoroutine();
         }
+        if (planet.factoryLoaded) return;
 
-        foreach (var kvp in returnedItems)
-        {
-            var added = player.TryAddItemToPackage(kvp.Key, (int)kvp.Value.count, kvp.Value.inc, true);
-            if (added > 0) UIItemup.Up(kvp.Key, added);
-        }
+        // Let the normal game loop finish a delayed load or retry a failed one once.
+        UXAssist.Logger.LogWarning($"Factory reload for planet {planet.id} deferred to the game loop.");
+        if (!planet.factoryLoading && !queue.Contains(planet)) planet.LoadFactory();
     }
 
     public static void BuildOrbitalCollectors()

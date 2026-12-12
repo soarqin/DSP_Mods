@@ -13,6 +13,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Initialize this planet`: Fix possible crashes after resetting a planet with damaged buildings, returning ground squadrons, Dark Fog relay stations, or prebuilds tracked on a dashboard.
 - `Auto-cruise`: Disabling either selector after both have been shown keeps it hidden while the other remains enabled, instead of showing it again over the remaining selector.
 
 ## [1.6.5] - 2026-12-05
@@ -1007,6 +1008,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 修复
 
+- `初始化本行星`：修复行星上有受损建筑、返航中的地面编队、黑雾中继站或仪表盘跟踪的建筑虚影时，初始化后可能崩溃的问题。
 - `自动巡航`：两个下拉框都显示过后，关闭其中一个时保持其隐藏，避免在另一个仍启用时重新出现并遮挡它。
 
 ## [1.6.5] - 2026-12-05
