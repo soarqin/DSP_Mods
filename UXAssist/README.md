@@ -194,8 +194,7 @@
       * Add a dropdown box to show all stars' distance and/or planet count.
     * Show top players in milkyway
       * The button is available on top-left corner of Milkyway View
-    * Show recent milkyway upload results
-      * The button is on UXAssist `General` tab.
+    * On the UXAssist `General` tab, select `Milky Way upload results` to see the last 10 upload attempts.
 
 ## Notes
 
@@ -409,8 +408,7 @@
       * 在行星详情的资源名称前显示矿脉组数，支持其他 MOD 提供的矿脉类型
     * 显示银河系发电量排行
       * 按钮位于银河视图左上角
-    * 显示最近银河系上传结果
-      * 按钮在UXAssist的`常规`标签页内
+    * 在 UXAssist 的`常规`页点击`查询银河系上传结果`，查看最近 10 次上传记录。
 
 ## 注意事项
 

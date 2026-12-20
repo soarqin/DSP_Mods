@@ -382,7 +382,7 @@ Will use original location if matching default profile name
         I18N.Add(Normal, "Normal", "正常");
         I18N.Add(BelowNormal, "Below Normal", "低于正常");
         I18N.Add(Idle, "Idle", "空闲");
-        I18N.Add(ShowRecentMilkywayUploadResults, "Show recent milkyway upload results", "显示最近的银河系发电数据上传结果");
+        I18N.Add(ShowRecentMilkywayUploadResults, "Milky Way upload results", "查询银河系上传结果");
         I18N.Add(UnlimitedInteractiveRange, "Unlimited interactive range", "无限交互距离");
         I18N.Add(NightLight, "Sunlight at night", "夜间日光灯");
         I18N.Add(AngleX, "Angle X:", "入射角度X:");
