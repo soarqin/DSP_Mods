@@ -22,7 +22,6 @@ public class MySideSlider : MonoBehaviour
     public static MySideSlider CreateSlider(float x, float y, RectTransform parent, float width = 0f, float textWidth = 0f)
     {
         var go = Instantiate(UIRoot.instance.uiGame.stationWindow.maxMiningSpeedGroup.gameObject);
-        //sizeDelta = 240, 20
         go.name = "my-side-slider";
         foreach (var button in go.GetComponentsInChildren<UIButton>(true))
         {
@@ -36,6 +35,9 @@ public class MySideSlider : MonoBehaviour
         sl.rectTrans = rect;
 
         sl.slider = go.transform.Find("slider").GetComponent<Slider>();
+        // The station Localizer reapplies its own track width on enable and language changes.
+        var localizer = sl.slider.GetComponent<Localizer>();
+        if (localizer) DestroyImmediate(localizer);
         sl.slider.minValue = 0f;
         sl.slider.maxValue = 100f;
         sl.slider.interactable = true;
@@ -67,17 +69,7 @@ public class MySideSlider : MonoBehaviour
         }
         sl.labelFormat = "G";
 
-        // var bg = sl.slider.transform.Find("Background")?.GetComponent<Image>();
-        // if (bg != null)
-        // {
-        //     bg.color = new Color(0.5f, 0.5f, 0.5f, 0.5f);
-        // }
-        // var fill = sl.slider.fillRect.GetComponent<Image>();
-        // if (fill != null)
-        // {
-        //     fill.color = new Color(1f, 1f, 1f, 0.28f);
-        // }
-
+        Util.ResetSliderTrack(sl.slider);
         sl.UpdateLabel();
 
         return sl;
