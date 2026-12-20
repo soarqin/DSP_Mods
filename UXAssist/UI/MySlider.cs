@@ -64,18 +64,7 @@ public class MySlider : MonoBehaviour
 
         sl.handleSlideArea = sl.transform.Find("Handle Slide Area")?.GetComponent<RectTransform>();
 
-        var bg = sl.slider.transform.Find("Background")?.GetComponent<Image>();
-        if (bg != null)
-        {
-            bg.color = new Color(0.5f, 0.5f, 0.5f, 0.5f);
-            bg.enabled = true;
-        }
-        var fill = sl.slider.fillRect.GetComponent<Image>();
-        if (fill != null)
-        {
-            fill.color = new Color(1f, 1f, 1f, 0.28f);
-            fill.enabled = true;
-        }
+        Util.ResetSliderTrack(sl.slider);
         sl.UpdateLabel();
 
         return sl;

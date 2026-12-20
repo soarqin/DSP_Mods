@@ -13,6 +13,22 @@ public static class Util
         return text.preferredWidth;
     }
 
+    internal static void ResetSliderTrack(Slider slider)
+    {
+        var background = slider.transform.Find("Background")?.GetComponent<Image>();
+        if (background != null)
+        {
+            background.color = new Color(0.5f, 0.5f, 0.5f, 0.5f);
+            background.enabled = true;
+        }
+        var fill = slider.fillRect?.GetComponent<Image>();
+        if (fill != null)
+        {
+            fill.color = new Color(1f, 1f, 1f, 0.28f);
+            fill.enabled = true;
+        }
+    }
+
     public static void ResetButton(UIButton button)
     {
         if (!button) return;
