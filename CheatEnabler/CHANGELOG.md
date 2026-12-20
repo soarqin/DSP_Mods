@@ -5,6 +5,12 @@
 
 This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- Move the tech tree shortcut help to the bottom bar with a compact key reference, and remove the redundant mod attribution from the full settings help.
+
 ## [2.4.10] - 2026-12-05
 
 ### Fixed
@@ -546,6 +552,12 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 <summary>简体中文</summary>
 
 本更新日志采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
+
+## [Unreleased]
+
+### 修复
+
+- 将科技树的快捷键帮助移至底栏并精简为按键速查，同时删除设置页完整说明末尾多余的 MOD 来源说明。
 
 ## [2.4.10] - 2026-12-05
 

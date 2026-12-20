@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.UI;
 using UIUtil = UXAssist.UI.Util;
 
 namespace CheatEnabler.Patches.Tech;
@@ -35,36 +34,25 @@ internal static class TechTreeUI
         UIUtil.ResetButton(_helpButton);
         _helpButton.tips = tipSettings;
         _helpButton.tips.topLevel = true;
-        _helpButton.tips.corner = 3;
+        _helpButton.tips.corner = 6;
+        _helpButton.tips.offset = new Vector2(8f, 0f);
+        // Let the native tooltip translate both keys and size itself to the longest line.
+        _helpButton.tips.width = 0;
+        _helpButton.tips.tipTitle = Localization.TechModifierQuickReferenceTitle;
+        _helpButton.tips.tipText = Localization.TechModifierQuickReference;
 
         var rect = (RectTransform)clone.transform;
-        Text caption = window.tabButtonText0;
-        if (caption != null)
-        {
-            RectTransform captionRect = caption.rectTransform;
-            rect.SetParent(captionRect.parent, false);
-            rect.anchorMin = captionRect.anchorMin;
-            rect.anchorMax = captionRect.anchorMax;
-            rect.pivot = captionRect.pivot;
-            rect.anchoredPosition3D = captionRect.anchoredPosition3D -
-                new Vector3(0f, captionRect.rect.height + 4f, 0f);
-        }
-        else
-        {
-            UIUtil.NormalizeRectWithBottomLeft(rect, 24f, 24f, window.transform);
-        }
+        // The native bottom bar reserves 100 UI units; center the compact tip in that strip.
+        UIUtil.NormalizeRectWithBottomLeft(rect, 24f, 50f);
+        rect.pivot = new Vector2(0f, 0.5f);
 
         rect.localScale = Vector3.one;
-        RefreshText();
         clone.SetActive(true);
     }
 
     public static void RefreshText()
     {
-        if (_helpButton == null) return;
-        _helpButton.tips.tipTitle = Localization.UnlockDowngradeTechWithKeyModifiers.Translate();
-        _helpButton.tips.tipText = Localization.TechModifierHelpBody.Translate();
-        _helpButton.UpdateTip();
+        if (_helpButton != null) _helpButton.UpdateTip();
     }
 
     public static void Reset()

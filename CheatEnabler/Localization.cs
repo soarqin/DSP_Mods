@@ -54,9 +54,9 @@ Press Caps Lock while the tech tree is open to toggle Tech Downgrade Mode. The k
   Ctrl + Shift: Tech level - 100
   Alt: revert to locked (level 0)
 (Shift+Alt and Ctrl+Alt do nothing)
-
-The features above come from the mod: CheatEnabler
 """;
+    public const string TechModifierQuickReferenceTitle = "Tech shortcut reference";
+    public const string TechModifierQuickReference = "Tech modifier quick reference";
     public const string PackageResizeSkippedOccupiedCells = "Package resize skipped: occupied cells would be removed";
     public const string TechDowngradeDeliveryOccupied = "Cannot downgrade tech: empty the delivery slots being removed and wait for deliveries to finish";
     public const string TechDowngradeDronesBusy = "Cannot downgrade tech: wait for construction drones to return";
@@ -176,24 +176,7 @@ The features above come from the mod: CheatEnabler
         I18N.Add(TechDowngradeModeOn, "Tech downgrade mode ON!", "科技降级模式已开启!");
         I18N.Add(TechDowngradeModeOff, "Tech downgrade mode OFF!", "科技降级模式已关闭!");
         I18N.Add(TechDowngradeModeWarning, "!!Tech downgrade mode is ON!!", "！！科技降级模式已开启！！");
-        I18N.Add(TechModifierHelpBody, """
-Click a tech on the tree while holding:
-  Shift: Tech level + 1
-  Ctrl: Tech level + 10
-  Ctrl + Shift: Tech level + 100
-  Alt: Tech level to MAX
-
-Note: all direct prerequisites will be unlocked as well.
-
-Press Caps Lock while the tech tree is open to toggle Tech Downgrade Mode. The key-modifiers above then decrease tech levels and revert the corresponding upgrade values.
-  Shift: Tech level - 1
-  Ctrl: Tech level - 10
-  Ctrl + Shift: Tech level - 100
-  Alt: revert to locked (level 0)
-(Shift+Alt and Ctrl+Alt do nothing)
-
-The features above come from the mod: CheatEnabler
-""", """
+        I18N.Add(TechModifierHelpBody, TechModifierHelpBody, """
 按住以下组合键点击科技树：
   Shift：科技等级 +1
   Ctrl：科技等级 +10
@@ -208,8 +191,16 @@ The features above come from the mod: CheatEnabler
   Ctrl + Shift：科技等级 -100
   Alt：直接回退到未解锁（0 级，锁定）
 （Shift+Alt 与 Ctrl+Alt 无效果）
-
-以上功能来源于MOD：CheatEnabler
+""");
+        I18N.Add(TechModifierQuickReferenceTitle, TechModifierQuickReferenceTitle, "科技快捷键速查");
+        I18N.Add(TechModifierQuickReference, """
+Click a tech with Shift (±1), Ctrl (±10) or Ctrl+Shift (±100).
+Caps Lock toggles downgrade mode.
+Alt-click to reach max level or, in downgrade mode, lock the tech.
+""", """
+按住 Shift（±1）、Ctrl（±10）或 Ctrl+Shift（±100）点击科技。
+按 Caps Lock 切换降级模式。
+单独按住 Alt 点击可升至最高级，降级模式下则退回未解锁。
 """);
         I18N.Add(PackageResizeSkippedOccupiedCells,
             "Cannot downgrade tech: empty the inventory cells being removed and retry",
