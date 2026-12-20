@@ -13,6 +13,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `General`: Shorten the Milky Way upload results button label in English and Chinese so it fits within the button.
 - `Initialize this planet`: Fix possible crashes after resetting a planet with damaged buildings, returning ground squadrons, Dark Fog relay stations, or prebuilds tracked on a dashboard.
 - `Auto-cruise`: Disabling either selector after both have been shown keeps it hidden while the other remains enabled, instead of showing it again over the remaining selector.
 
@@ -1008,6 +1009,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 修复
 
+- `常规`：缩短中英文银河系上传结果按钮文案，避免文字超出按钮边界。
 - `初始化本行星`：修复行星上有受损建筑、返航中的地面编队、黑雾中继站或仪表盘跟踪的建筑虚影时，初始化后可能崩溃的问题。
 - `自动巡航`：两个下拉框都显示过后，关闭其中一个时保持其隐藏，避免在另一个仍启用时重新出现并遮挡它。
 
